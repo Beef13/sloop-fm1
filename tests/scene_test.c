@@ -23,7 +23,7 @@ static void specks(const char *what, uint32_t ticks)
     bare_page();
     for (k = 0; k < ticks; k++) {
         uint32_t us;
-        fm1_ms += 64, sc_drew = 0, blits = blit_px = 0;
+        fm1_ms += 64, blits = blit_px = 0;
         scene_tick(fm1_ms);
         us = blit_px * 16u / 12u + blits * 20u;          /* 12 MHz; a window's eleven bytes and their waits: 20 us */
         sum += us, worst = us > worst ? us : worst;
@@ -79,9 +79,7 @@ int main(int argc, char **argv)
         if (j % 3u == 0) { trk[0].step[j].n = 1; trk[0].step[j].note[0] = 36; trk[0].step[j].time = ST_NOTE; }
         if (j % 4u == 0) { trk[1].step[j].n = 1; trk[1].step[j].note[0] = 60; trk[1].step[j].time = ST_NOTE; }
     }
-    for (l = NPALETTES - NSKIN; l < NPALETTES; l++)
-        if (SKINS[l - (NPALETTES - NSKIN)].aero > 1u && l < first)
-            first = l;
+    first = NPALETTES - 3u;
     for (l = first; l < NPALETTES; l++) {
         settings.palette = (uint8_t)l;
         palette_set(l);
@@ -105,7 +103,7 @@ int main(int argc, char **argv)
     palette_set(4), settings.palette = 4;
     ui.force = 1; frames(3);
     bare_page();
-    for (i = 0; i < 200u; i++) fm1_ms += 64, sc_drew = 0, scene_tick(fm1_ms);
+    for (i = 0; i < 200u; i++) fm1_ms += 64, scene_tick(fm1_ms);
     check(!memcmp(screen, page_px, sizeof screen), "MONO: nothing moves");
     printf(fails ? "scene: %d FAILED\n" : "scene: PASS\n", fails);
     return fails != 0;
