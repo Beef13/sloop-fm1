@@ -51,6 +51,11 @@ static const palette_t PALETTES[] = {
     {"RED", {RGB(52, 8, 8), RGB(100, 18, 14), RGB(170, 36, 26), RGB(226, 64, 48), RGB(255, 112, 92)}},
     {"MONO", {RGB(40, 40, 40), RGB(80, 80, 80), RGB(130, 130, 130), RGB(186, 186, 186), RGB(226, 226, 226)}},
     {"LINEN", {RGB(228, 220, 208), RGB(146, 138, 124), RGB(110, 102, 90), RGB(76, 70, 60), RGB(40, 36, 30)}},
+    {"FOG", {RGB(208, 212, 214), RGB(128, 134, 142), RGB(92, 98, 106), RGB(64, 70, 78), RGB(32, 34, 40)}},
+    {"STONE", {RGB(60, 56, 52), RGB(124, 118, 110), RGB(172, 166, 156), RGB(200, 194, 184), RGB(240, 234, 226)}},
+    {"MOSS", {RGB(42, 56, 50), RGB(104, 122, 114), RGB(152, 170, 160), RGB(188, 202, 192), RGB(234, 240, 232)}},
+    {"INK", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"AERO", {RGB(136, 184, 208), RGB(44, 94, 124), RGB(32, 80, 112), RGB(20, 64, 98), RGB(8, 40, 72)}},
 };
 #define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
 /* themes: the looks at the end of MENU > COLOR. Each sets the background, the greys, the tracks' colours, how round a
@@ -62,12 +67,23 @@ typedef struct {
     uint8_t r, knob, lower;                      /* lower: 0 capitals, 1 as written, 2 sentence case */
     uint8_t clean, card;                         /* clean: the pages pared down; card: its values on tiles */
     uint16_t red;
+    uint8_t aero;                                /* sky behind everything, glass tiles, glossy buttons */
 } skin_t;
-#define NSKIN 1u
+#define NSKIN 6u
 static const skin_t SKINS[NSKIN] = {
     /* the quiet looks: sentence case, larger type, no repeated values, muted colours */
     {RGB(248, 244, 236), RGB(32, 28, 24), {RGB(236, 230, 220), RGB(206, 198, 184), RGB(110, 102, 90), RGB(64, 58, 50)},
      {RGB(94, 110, 84), RGB(154, 90, 66), RGB(140, 110, 56), RGB(82, 98, 122)}, 4, KN_RING, 2, 1, 0, RGB(180, 66, 54)},
+    {RGB(232, 236, 236), RGB(24, 24, 28), {RGB(216, 220, 222), RGB(180, 186, 190), RGB(92, 98, 106), RGB(48, 52, 58)},
+     {RGB(72, 104, 136), RGB(84, 116, 94), RGB(140, 106, 58), RGB(150, 86, 78)}, 5, KN_SLIDER, 2, 1, 1, RGB(176, 64, 60)},
+    {RGB(32, 30, 28), RGB(250, 246, 240), {RGB(48, 45, 42), RGB(88, 84, 78), RGB(172, 166, 156), RGB(222, 216, 206)},
+     {RGB(146, 166, 184), RGB(152, 174, 146), RGB(202, 178, 132), RGB(198, 146, 126)}, 6, KN_RING, 2, 1, 1, RGB(208, 96, 84)},
+    {RGB(18, 26, 24), RGB(244, 248, 242), {RGB(32, 44, 40), RGB(68, 84, 78), RGB(152, 170, 160), RGB(212, 222, 212)},
+     {RGB(140, 180, 160), RGB(188, 196, 142), RGB(208, 176, 136), RGB(146, 170, 190)}, 4, KN_SLIDER, 2, 1, 0, RGB(208, 104, 92)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80)},
+    {RGB(246, 252, 255), RGB(6, 36, 66), {RGB(206, 234, 246), RGB(124, 176, 204), RGB(28, 78, 110), RGB(14, 54, 86)},
+     {RGB(0, 104, 196), RGB(36, 128, 20), RGB(196, 84, 0), RGB(0, 120, 136)}, 7, KN_SLIDER, 2, 1, 1, RGB(208, 36, 36), 1},
 };
 static const skin_t *skin = &SKINS[0];           /* (another palette: the first look's shapes) */
 static uint16_t pal[5];
@@ -212,6 +228,31 @@ static void palette_set(uint32_t i)              /* built-in palette i, or the t
 
 static inline uint16_t swap16(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
 
+/* the aero look's picture at screen x, y: a pale blue to sea-green fall with two wide sweeps of light, each bright at its
+ * upper edge and fading down; 2 x 2 dither (5 and 6 bits would band) */
+static uint32_t cv_sx, cv_sy;                    /* where the canvas goes on the screen (cv_at) */
+static uint8_t cv_placed, cv_sky;                /* cv_sky: this canvas has the sky behind it. One begun without cv_at
+                                                  * (the start, rescue, update and crash screens) keeps a plain one */
+static void cv_at(uint32_t x, uint32_t y) { cv_sx = x, cv_sy = y, cv_placed = skin->aero; }
+static uint16_t sky(int32_t x, int32_t y)
+{
+    static const uint8_t ST[3][3] = {{128, 178, 206}, {204, 226, 236}, {158, 200, 206}};
+    static const uint8_t DI[4] = {0, 4, 6, 2};
+    int32_t k = y >= 130, a = k ? y - 130 : y, n = k ? 110 : 130, i, v, w[2], out = 0, d = DI[(y & 1) * 2 + (x & 1)];
+    w[0] = y - 34 - (x - 270) * (x - 270) / 620;          /* below each sweep's edge */
+    w[1] = y - 226 + (x + 30) * (x + 30) / 760;
+    for (i = 0; i < 2; i++)
+        w[i] = w[i] < 0 || w[i] >= 96 ? 0 : (w[i] < 3 ? w[i] + 1 : 4) * (96 - w[i]) * (i ? 5 : 6) / 16;
+    for (i = 0; i < 3; i++) {
+        v = ST[k][i] + (ST[k + 1][i] - ST[k][i]) * a / n;
+        v += (255 - v) * w[0] / 256;
+        v += (255 - v) * w[1] / 256 + (i == 1 ? d / 2 : d);
+        v = v > 255 ? 255 : v;
+        out = i == 1 ? out << 6 | v >> 2 : out << 5 | v >> 3;
+    }
+    return (uint16_t)out;
+}
+
 static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
 {
     uint32_t i, n;
@@ -221,11 +262,28 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
     cv_w = w;
     cv_h = h;
     n = w * h;
+    cv_sky = cv_placed, cv_placed = 0;
     for (i = 0; i < n; i++)
-        cv_px[i] = swap16(bg);
+        cv_px[i] = swap16(cv_sky && bg == pal_bg ? sky((int32_t)(cv_sx + i % w), (int32_t)(cv_sy + i / w)) : bg);
 }
 
 static void cv_blit(uint32_t x, uint32_t y) { lcd_blit(x, y, cv_w, cv_h, cv_px); }
+static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c);
+/* the background over a part of the screen (between canvases: it uses the canvas) */
+static void bg_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+    uint32_t n;
+    if (!skin->aero) {
+        lcd_fill(x, y, w, h, pal_bg);
+        return;
+    }
+    for (; h; y += n, h -= n) {
+        n = h > 120u ? 120u : h;
+        cv_at(x, y);
+        cv_begin(w, n, pal_bg);
+        cv_blit(x, y);
+    }
+}
 
 /* canvas rows r0 .. cv_h-1 only, to screen row y + r0 */
 static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
@@ -256,23 +314,27 @@ static void cv_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
         y1 = (int32_t)cv_h;
     for (; y < y1; y++)
         for (i = x; i < x1; i++)
-            cv_px[(uint32_t)y * cv_w + (uint32_t)i] = sc;
+            cv_px[(uint32_t)y * cv_w + (uint32_t)i] =
+                cv_sky && c == pal_bg ? swap16(sky((int32_t)cv_sx + i, (int32_t)cv_sy + y)) : sc;
 }
 
+/* b with c at a / 16 over it */
+static uint32_t rgb565_mix(uint32_t b, uint32_t c, uint32_t a)
+{
+    return ((((b >> 11) & 31u) * (16u - a) + ((c >> 11) & 31u) * a) >> 4) << 11 |
+           ((((b >> 5) & 63u) * (16u - a) + ((c >> 5) & 63u) * a) >> 4) << 5 |
+           (((b & 31u) * (16u - a) + (c & 31u) * a) >> 4);
+}
 /* colour c at a / 16 over the pixel that is there */
 static void cv_mix(int32_t x, int32_t y, uint32_t c, uint32_t a)
 {
-    uint32_t b, i;
+    uint32_t i;
     y += cv_oy;
     if ((uint32_t)x >= cv_w || (uint32_t)y >= cv_h || !a)
         return;
     i = (uint32_t)y * cv_w + (uint32_t)x;
-    if (a < 16u) {
-        b = swap16(cv_px[i]);
-        c = ((((b >> 11) & 31u) * (16u - a) + ((c >> 11) & 31u) * a) >> 4) << 11 |
-            ((((b >> 5) & 63u) * (16u - a) + ((c >> 5) & 63u) * a) >> 4) << 5 |
-            (((b & 31u) * (16u - a) + (c & 31u) * a) >> 4);
-    }
+    if (a < 16u)
+        c = rgb565_mix(swap16(cv_px[i]), c, a);
     cv_px[i] = swap16(c);
 }
 static uint32_t gfx_isqrt(uint32_t v)
@@ -295,6 +357,27 @@ static void cv_rrect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint
     int32_t i, j, m = (w < h ? w : h) / 2;
     if (r > m)
         r = m;
+    if (skin->aero && (h >= 8 || (cv_sky && c == pal_bg))) { /* glass (the tile grey: what is behind shows), the sky or a glossy button */
+        int32_t glass = c == te_g[0];
+        for (j = 0; j < h; j++) {
+            int32_t top = j < h / 2, g = top ? 6 - j * 6 / h : (j - h / 2) * 4 / h;
+            uint32_t rc = glass ? 0xFFFFu : rgb565_mix(c, 0xFFFFu, (uint32_t)g);
+            for (i = 0; i < w; i++) {
+                int32_t ex = i < w - 1 - i ? i : w - 1 - i, ey = j < h - 1 - j ? j : h - 1 - j, a = 16;
+                if (ex < r && ey < r) {
+                    int32_t dx = (r - ex) * 16 - 8, dy = (r - ey) * 16 - 8;
+                    a = r * 16 + 8 - (int32_t)gfx_isqrt((uint32_t)(dx * dx + dy * dy));
+                    a = a < 0 ? 0 : a > 16 ? 16 : a;
+                }
+                if (glass)
+                    a = a * (!ex || !ey ? 14 : top ? 10 : 7) / 16;
+                if (cv_sky && c == pal_bg)
+                    rc = sky((int32_t)cv_sx + x + i, (int32_t)cv_sy + cv_oy + y + j);
+                cv_mix(x + i, y + j, rc, (uint32_t)a);
+            }
+        }
+        return;
+    }
     if (r < 1) {
         cv_rect(x, y, w, h, c);
         return;
@@ -316,6 +399,8 @@ static void cv_rrect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint
 static void cv_frame(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t t, uint16_t c, uint16_t in)
 {
     cv_rrect(x, y, w, h, r, c);
+    if (skin->aero)
+        cv_rrect(x + t, y + t, w - 2 * t, h - 2 * t, r - t, pal_bg);
     cv_rrect(x + t, y + t, w - 2 * t, h - 2 * t, r - t, in);
 }
 

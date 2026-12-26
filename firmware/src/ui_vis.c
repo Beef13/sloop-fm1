@@ -605,12 +605,13 @@ static void vis_draw(void)
     uint32_t pass;
     if (!vis_shown_last || ui.force) {
         vis_shown_last = 1;
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
     } else if (ui.frame & 1u) {
         return;
     }
     vis_update();
     for (pass = 0; pass < 2u; pass++) {
+        cv_at(0, pass * 120u);
         cv_begin(240, 120, C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
         switch (vis_style % VIS_N) {

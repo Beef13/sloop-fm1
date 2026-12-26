@@ -32,6 +32,7 @@ UI_SMALL static void song_screen_draw(void)
     if (!ui.force && !ui.msg_t && sig == previous) return;
     previous = ui.msg_t ? ~sig : sig;               /* redraw after a message expires */
     /* Draw one small band at a time: never exceed the 124-row canvas. */
+    cv_at(0, 0);
     cv_begin(240, 40, C_BLACK);
     cv_text(4, 4, &FONT_L, "SONG", C_WHITE);
     cv_text(4 + text_w(&FONT_L, "SONG") + 8, 18, &FONT_S, arrangement_enabled ? "song mode" : "loop mode", arrangement_enabled ? SC[3] : TE_G3);
@@ -43,6 +44,7 @@ UI_SMALL static void song_screen_draw(void)
     cv_blit(0, 0);
     for (i = 0; i < 5u; i++) {
         uint32_t pos = start + i;
+        cv_at(0, 42 + 26u * i);
         cv_begin(240, 26, C_BLACK);
         if (pos < arrangement.count) {
             const arr_entry_t *e = &arrangement.entry[pos];
@@ -68,6 +70,7 @@ UI_SMALL static void song_screen_draw(void)
         }
         cv_blit(0, 42 + 26u * i);
     }
+    cv_at(0, 172);
     cv_begin(240, 68, C_BLACK);
     if (ui.msg_t) {
         cv_tile(4, 4, 232, 30, C_WHITE);

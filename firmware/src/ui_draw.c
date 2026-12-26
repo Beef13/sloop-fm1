@@ -49,6 +49,7 @@ UI_SMALL static void draw_head(void)
     if (!ui.force && sig == ui.head_sig)
         return;
     ui.head_sig = sig;
+    cv_at(0, Y_HEAD);
     cv_begin(240, H_HEAD, C_BLACK);
     if (ui.msg_t) {
         cv_text(4, 1, &FONT_S, ui.msg, C_HI);
@@ -110,11 +111,11 @@ UI_SMALL static void draw_head(void)
 UI_SMALL static void draw_frame(void)
 {
     uint32_t i;
-    lcd_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD, C_BLACK);
-    lcd_fill(0, Y_SEP_END, 240, Y_GRAPH - Y_SEP_END, C_BLACK);
-    lcd_fill(0, Y_GRAPH + H_GRAPH, 240, Y_FOOT - Y_GRAPH - H_GRAPH, C_BLACK);
+    bg_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD);
+    bg_fill(0, Y_SEP_END, 240, Y_GRAPH - Y_SEP_END);
+    bg_fill(0, Y_GRAPH + H_GRAPH, 240, Y_FOOT - Y_GRAPH - H_GRAPH);
     for (i = 0; i < 4u; i++)                            /* right gap of each column's card */
-        lcd_fill(i * 60u + 59u, Y_LABEL - 4, 1, Y_SEP_END - Y_LABEL + 6, C_BLACK);
+        bg_fill(i * 60u + 59u, Y_LABEL - 4, 1, Y_SEP_END - Y_LABEL + 6);
 }
 
 /* one column: [icon] LABEL / value unit / gauge, redrawn only when it changed.
@@ -166,6 +167,7 @@ UI_SMALL static void draw_column(uint32_t c, const char *label, const char *val,
     str_cpy(ui.col[c], key, sizeof ui.col[c]);
     if (clean_big())
         return;
+    cv_at(c * 60u, Y_LABEL - 4);
     cv_begin(59, Y_SEP_END - Y_LABEL + 6, C_BLACK);     /* a card, x 1..58 of the column, 4 px round its text */
     if (skin->card)
         cv_rrect(1, 0, 58, Y_SEP_END - Y_LABEL + 6, skin->r, TE_G1);
@@ -579,7 +581,7 @@ UI_SMALL static void draw_tracks(void)
 {
     uint32_t c;
     if (ui.force) {
-        lcd_fill(0, Y_GRAPH, 240, H_GRAPH, C_BLACK);
+        bg_fill(0, Y_GRAPH, 240, H_GRAPH);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
     }
@@ -603,6 +605,7 @@ UI_SMALL static void draw_tracks(void)
             ts.head[c] = sig;
             b[0] = (char)('1' + c);
             b[1] = 0;
+            cv_at(x0, TS_HEAD_Y);
             cv_begin(54, 16, C_BLACK);
             cv_text(0, 0, &FONT_S, b, sel ? C_WHITE : C_GRAY);
             if (sel)
@@ -622,6 +625,7 @@ UI_SMALL static void draw_tracks(void)
         sig = str_hash(2u + sel, b);
         if (ui.force || sig != ts.name[c]) {
             ts.name[c] = sig;
+            cv_at(x0, TS_NAME_Y);
             cv_begin(54, 16, C_BLACK);
             cv_text(0, 0, &FONT_S, b, sel ? C_HI : C_DIM);
             cv_blit(x0, TS_NAME_Y);
@@ -636,6 +640,7 @@ UI_SMALL static void draw_tracks(void)
         if (ui.force || sig != ts.fader[c]) {
             int32_t fy = (int32_t)(TS_H - 2u) - (int32_t)lvl * (TS_H - 4) / 127;
             ts.fader[c] = sig;
+            cv_at(x0, TS_Y);
             cv_begin(12, TS_H, C_BLACK);
             cv_rect(3, 0, 1, TS_H, C_LINE);
             if (lvl) {
@@ -653,6 +658,7 @@ UI_SMALL static void draw_tracks(void)
         if (ui.force || sig != ts.ov[c]) {
             uint32_t i;
             ts.ov[c] = sig;
+            cv_at(x0 + 14u, TS_Y);
             cv_begin(34, TS_H, C_BLACK);
             cv_rect(17, 0, 1, TS_H, C_LINE);
             for (i = 0; i < len; i++) {
@@ -678,6 +684,7 @@ UI_SMALL static void draw_tracks(void)
         if (ui.force || sig != ts.mark[c]) {
             int32_t i;
             ts.mark[c] = sig;
+            cv_at(x0 + 49u, TS_Y);
             cv_begin(5, TS_H, C_BLACK);
             if (row != 0xFFFFu)
                 for (i = -2; i <= 2; i++) {
@@ -756,8 +763,9 @@ UI_SMALL static void clean_big_draw(void)
         int32_t w;
         for (c = 0; !ui.big_l[c][0]; c++)
             ;
-        lcd_fill(0, 21, 240, 45, C_BLACK);
-        lcd_fill(0, 156, 240, 45, C_BLACK);
+        bg_fill(0, 21, 240, 45);
+        bg_fill(0, 156, 240, 45);
+        cv_at(0, 66);
         cv_begin(240, 90, C_BLACK);
         if (skin->card)
             cv_tile(40, 0, 160, 90, TE_G1);
@@ -774,6 +782,7 @@ UI_SMALL static void clean_big_draw(void)
         return;
     }
     for (r = 0; r < 2u; r++) {
+        cv_at(0, 21u + r * 90u);
         cv_begin(240, 90, C_BLACK);
         for (c = r * 2u; c < r * 2u + 2u; c++) {
             int32_t x = c & 1u ? 122 : 4, w = 114, x0, hot = ui.hot_t && ui.hot_col == c;
@@ -816,6 +825,7 @@ UI_SMALL static void draw_graph(void)
         ui.graph_top = 1;
         return;
     }
+    cv_at(0, Y_GRAPH);
     cv_begin(240, H_GRAPH, C_BLACK);
     cv_oy = G_OY;
     if (ui.home) {
@@ -943,6 +953,7 @@ UI_SMALL static void draw_foot(void)
     if (!ui.force && sig == ui.foot_sig)
         return;
     ui.foot_sig = sig;
+    cv_at(0, Y_FOOT);
     cv_begin(240, H_FOOT, C_BLACK);
     {
         uint32_t i;
@@ -1152,7 +1163,7 @@ UI_SMALL static void ui_draw(void)
     }
     if (layer_shown) {                                  /* back to the page */
         layer_shown = 0;
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         ui.force = 1;
     }
     if ((rec_wait || ft_on) && !ui.menu && !on_song_page()) {   /* armed / free take */
@@ -1163,7 +1174,7 @@ UI_SMALL static void ui_draw(void)
     }
     if (rec_shown) {                                    /* back to the page */
         rec_shown = 0;
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         ui.force = 1;
     }
 #if FELUCCA_ARRANGER
@@ -1189,7 +1200,7 @@ UI_SMALL static void ui_draw(void)
     if (vis_shown_last) {                               /* back from it */
         vis_shown_last = 0;
         vis_on = 0;
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         ui.force = 1;
     }
     if (!ui.home && cur_page()->scope == SC_TRK) {

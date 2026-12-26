@@ -602,6 +602,7 @@ UI_SMALL static void tiles_draw(const tile_t *tl, uint32_t *cache)
         return;
     *cache = sig;
     for (r = 0; r < 4u; r++) {
+        cv_at(0, 40 + r * 36);
         cv_begin(240, 36, C_BLACK);
         for (c = 0; c < 4u; c++) {
             const tile_t *t = &tl[r * 4u + c];
@@ -646,6 +647,7 @@ UI_SMALL static void punch_tiles_draw(const tile_t *tl, uint32_t *cache)
         return;
     *cache = sig;
     for (r = 0; r < 4u; r++) {
+        cv_at(0, 40 + r * 36);
         cv_begin(240, 36, C_BLACK);
         for (c = 0; c < 4u; c++) {                      /* the white keys */
             const tile_t *t = &tl[r * 4u + c];
@@ -679,6 +681,7 @@ UI_SMALL static void layer_title(const char *name, const char *sub, uint16_t col
     if (!ui.force && sig == *cache)
         return;
     *cache = sig;
+    cv_at(0, 0);
     cv_begin(240, 40, C_BLACK);
     cv_text(4, 2, &FONT_L, name, col);
     cv_text(4 + text_w(&FONT_L, name) + 10, 18, &FONT_S, ui.msg_t ? ui.msg : sub, ui.msg_t ? C_WHITE : TE_G3);
@@ -712,7 +715,7 @@ UI_SMALL static void layer_screen_draw(void)
     track_t *t = TSEL;
     uint16_t col = TE_COL[sel & 3u];
     if (!layer_shown) {
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         ui.force = 1;
         layer_shown = 1;
     }
@@ -1068,13 +1071,14 @@ UI_SMALL static void hold_screen_draw(void)
     uint32_t sig = ui.hold_kind * 7u + (uint32_t)ratio / 20u + ui.hold_trk * 131u;
     char b[24];
     if (!layer_shown) {
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         layer_shown = 1;
         cache = ~sig;
     }
     if (sig == cache && !ui.force)
         return;
     cache = sig;
+    cv_at(0, 20);
     cv_begin(240, 124, C_BLACK);
     cv_text(120 - text_w(&FONT_L, ui.hold_kind == 1u ? "clear" : "save") / 2, 4, &FONT_L,
             ui.hold_kind == 1u ? "clear" : "save", ui.hold_kind == 1u ? TE_RED : C_WHITE);
@@ -1088,6 +1092,7 @@ UI_SMALL static void hold_screen_draw(void)
         }
     }
     cv_blit(0, 20);
+    cv_at(0, 160);
     cv_begin(240, 60, C_BLACK);
     if (ui.hold_kind == 1u) {
         str_cpy(b, "track 1", sizeof b);

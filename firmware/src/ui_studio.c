@@ -131,6 +131,7 @@ UI_SMALL static void te_dials(int32_t y0, const char *const lab[4], const char *
     if (!ui.force && sig == *cache)
         return;
     *cache = sig;
+    cv_at(0, (uint32_t)y0);
     cv_begin(240, ui.msg_t ? 240u - (uint32_t)y0 : 40u, C_BLACK);
     if (ui.msg_t) {                                     /* a message: a white bar */
         cv_tile(4, 10, 232, 32, C_WHITE);
@@ -146,6 +147,7 @@ UI_SMALL static void te_dials(int32_t y0, const char *const lab[4], const char *
         te_text_c(cx, 24, lab[k], TE_G3);
     }
     cv_blit(0, (uint32_t)y0);
+    cv_at(0, (uint32_t)y0 + 40u);
     cv_begin(240, 16, C_BLACK);                         /* the values: white while turned */
     for (k = 0; k < 4u; k++)
         te_text_c(30 + 60 * (int32_t)k, 0, val[k], ui.hot_t && ui.hot_col == k ? C_WHITE : TE_G4);
@@ -211,6 +213,7 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
     if (!ui.force && sig == *cache)
         return;
     *cache = sig;
+    cv_at(0, 0);
     cv_begin(240, 40, C_BLACK);
     fmt_int(b, song.g[G_BPM]);
     cv_text(4, 4, &FONT_L, b, ui.bpm_t ? C_WHITE : TE_G4);
@@ -278,6 +281,7 @@ UI_SMALL static void studio_tracks_draw(void)
         for (j = 0; j < len; j++) h = h * 31u + (uint32_t)trk_step_on(t, j);
         if (!ui.force && h == rows[i]) continue;
         rows[i] = h;
+        cv_at(0, 40 + i * 36);
         cv_begin(240, 36, C_BLACK);
         if (selected)
             cv_tile(1, 1, 238, 34, TE_G1);
@@ -408,6 +412,7 @@ UI_SMALL static void drum_screen_draw(void)
     if (ui.force || sig != title_sig) {
         char b[8];
         title_sig = sig;
+        cv_at(0, 40);
         cv_begin(240, 44, C_BLACK);
         cv_tile(4, 4, 34, 34, TE_DRUM);
         fmt_int(b, (int32_t)kit + 1);
@@ -432,6 +437,7 @@ UI_SMALL static void drum_screen_draw(void)
     }
     if (ui.force || sig != body_sig) {
         body_sig = sig;
+        cv_at(0, 84);
         cv_begin(240, 100, C_BLACK);
         if (!drum_page) {                              /* GRID: the 16 lanes x 16 steps of this bank */
             int32_t lp = ui.sheet ? 5 : 6, ch = lp - 1;   /* (2.8.1) the lanes squeeze up to free the bottom for the sheet bar */
@@ -803,6 +809,7 @@ UI_SMALL static void rec_rows(uint32_t rt, uint32_t take, uint32_t y0, uint32_t 
     if (!ui.force && sig == *cache)
         return;
     *cache = sig;
+    cv_at(0, y0);
     cv_begin(240, 76, C_BLACK);
     for (i = 0; i < NTRK; i++) {
         const track_t *t = &trk[i];
@@ -842,7 +849,7 @@ UI_SMALL static void rec_screen_draw(void)
     if (take)
         bars = ft_fit(ft_t, &bpm);
     if (!rec_shown || lay != layout) {
-        lcd_fill(0, 0, 240, 240, C_BLACK);
+        bg_fill(0, 0, 240, 240);
         ui.force = 1;
     }
     rec_shown = 1;
@@ -854,6 +861,7 @@ UI_SMALL static void rec_screen_draw(void)
             char b[24];
             uint32_t n = secs > 99u ? 99u : secs;
             body = sig;
+            cv_at(0, 42);
             cv_begin(240, 106, C_BLACK);
             te_disc(18, 30, 9, blink ? TE_RED : TE_DIM[3]);
             if (n >= 10u)
@@ -877,6 +885,7 @@ UI_SMALL static void rec_screen_draw(void)
         rec_rows(rt, take, 148u, &rows);
         if (ui.force || foot != 1u) {
             foot = 1u;
+            cv_at(0, 224);
             cv_begin(240, 16, C_BLACK);
             cv_text(4, 0, &FONT_S, "rec: close", TE_G3);
             cv_text(236 - text_w(&FONT_S, "play: drop"), 0, &FONT_S, "play: drop", TE_G3);
@@ -894,6 +903,7 @@ UI_SMALL static void rec_screen_draw(void)
         static const char *const L3[3] = {"the tempo follows you", "play: go  rec: cancel", "rec: cancel"};
         uint32_t m = free ? 0u : rec_count ? 2u : 1u;
         body = sig;
+        cv_at(0, 42);
         cv_begin(240, 64, C_BLACK);
         if (count) {                                    /* the count-in: 4, 3, 2, 1 */
             te_digit(96, 4, 30, 54, 6, 4u - (ci_beat > 3u ? 3u : ci_beat), C_WHITE);
