@@ -56,6 +56,12 @@ static const palette_t PALETTES[] = {
     {"MOSS", {RGB(42, 56, 50), RGB(104, 122, 114), RGB(152, 170, 160), RGB(188, 202, 192), RGB(234, 240, 232)}},
     {"INK", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
     {"AERO", {RGB(136, 184, 208), RGB(44, 94, 124), RGB(32, 80, 112), RGB(20, 64, 98), RGB(8, 40, 72)}},
+    {"BRASS", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"EMBER", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"SAGE", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"ICE", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"PLUM", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"DUSK", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
 };
 #define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
 /* themes: the looks at the end of MENU > COLOR. Each sets the background, the greys, the tracks' colours, how round a
@@ -68,8 +74,9 @@ typedef struct {
     uint8_t clean, card;                         /* clean: the pages pared down; card: its values on tiles */
     uint16_t red;
     uint8_t aero;                                /* sky behind everything, glass tiles, glossy buttons */
+    uint16_t acc;                                /* the one accent of a monochrome look (0: none) */
 } skin_t;
-#define NSKIN 6u
+#define NSKIN 12u
 static const skin_t SKINS[NSKIN] = {
     /* the quiet looks: sentence case, larger type, no repeated values, muted colours */
     {RGB(248, 244, 236), RGB(32, 28, 24), {RGB(236, 230, 220), RGB(206, 198, 184), RGB(110, 102, 90), RGB(64, 58, 50)},
@@ -84,8 +91,22 @@ static const skin_t SKINS[NSKIN] = {
      {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80)},
     {RGB(246, 252, 255), RGB(6, 36, 66), {RGB(206, 234, 246), RGB(124, 176, 204), RGB(28, 78, 110), RGB(14, 54, 86)},
      {RGB(0, 104, 196), RGB(36, 128, 20), RGB(196, 84, 0), RGB(0, 120, 136)}, 7, KN_SLIDER, 2, 1, 1, RGB(208, 36, 36), 1},
+    /* INK with one accent: the knobs' dots, the values' bars, the selected track, the play head; DUSK: four faint ones */
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(208, 168, 96)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(212, 124, 84)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(144, 184, 148)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(132, 176, 212)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(176, 152, 208)},
+    {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
+     {RGB(164, 184, 204), RGB(170, 192, 168), RGB(208, 190, 156), RGB(204, 168, 156)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80)},
 };
 static const skin_t *skin = &SKINS[0];           /* (another palette: the first look's shapes) */
+#define LOOK_ACC(c) (skin->acc ? skin->acc : (c))     /* the accent, or colour c in a look without one */
 static uint16_t pal[5];
 #define C_LINE pal[0]                /* 1 rules, separators */
 #define C_DIM pal[1]                 /* 2 inactive, empty steps, units */

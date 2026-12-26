@@ -83,7 +83,7 @@ UI_SMALL static void draw_head(void)
         cv_icon(156, 2, ICON_TAPE, C_GRAY);
         b[0] = (char)('1' + song.sel);
         b[1] = 0;
-        cv_rrect(170, 1, 16, 16, 8, TE_COL[song.sel & 3u]);
+        cv_rrect(170, 1, 16, 16, 8, LOOK_ACC(TE_COL[song.sel & 3u]));
         cv_text(178 - text_w(&FONT_S, b) / 2, 1, &FONT_S, b, C_BLACK);
     } else {
         b[0] = 'T';
@@ -183,7 +183,7 @@ UI_SMALL static void draw_column(uint32_t c, const char *label, const char *val,
         fx = ratio * gw / 1000;
         cv_rrect(CX, gy, gw, 3, 1, TE_G2);
         if (fx > 1)
-            cv_rrect(CX, gy, fx, 3, 1, vc == C_DIM ? C_DIM : TE_COL[c & 3u]);
+            cv_rrect(CX, gy, fx, 3, 1, vc == C_DIM ? C_DIM : LOOK_ACC(TE_COL[c & 3u]));
     }
     cv_blit(c * 60u, Y_LABEL - 4);
 }
@@ -776,7 +776,7 @@ UI_SMALL static void clean_big_draw(void)
         if (big_r[c] >= 0) {
             cv_rrect(60, 74, 120, 3, 1, TE_G2);
             if (big_r[c] * 120 / 1000 > 1)
-                cv_rrect(60, 74, big_r[c] * 120 / 1000, 3, 1, TE_COL[c]);
+                cv_rrect(60, 74, big_r[c] * 120 / 1000, 3, 1, LOOK_ACC(TE_COL[c]));
         }
         cv_blit(0, 66);
         return;
@@ -798,7 +798,7 @@ UI_SMALL static void clean_big_draw(void)
             if (big_r[c] >= 0) {
                 cv_rrect(x, 70, w - 20, 3, 1, TE_G2);
                 if (big_r[c] * (w - 20) / 1000 > 1)
-                    cv_rrect(x, 70, big_r[c] * (w - 20) / 1000, 3, 1, TE_COL[c]);
+                    cv_rrect(x, 70, big_r[c] * (w - 20) / 1000, 3, 1, LOOK_ACC(TE_COL[c]));
             }
         }
         cv_blit(0, 21u + r * 90u);
@@ -809,7 +809,7 @@ UI_SMALL static void draw_graph(void)
 {
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
-    uint16_t c = TE_COL[song.sel & 3u];               /* LIVE: the curves in the track's colour */
+    uint16_t c = LOOK_ACC(TE_COL[song.sel & 3u]);          /* LIVE: the curves in the track's colour */
     uint32_t sig, top, drum_note = !ui.home && is_drum(t) && !page_for_drum(pg);
     if (!ui.home && pg->graph == GR_TRK) {
         draw_tracks();
@@ -964,7 +964,7 @@ UI_SMALL static void draw_foot(void)
             if (si >= (uint32_t)t->p[P_SLEN])
                 continue;
             if (step_on(st))
-                cv_rrect(sx - 2, 5, 9, 4, 2, TE_COL[song.sel & 3u]);
+                cv_rrect(sx - 2, 5, 9, 4, 2, LOOK_ACC(TE_COL[song.sel & 3u]));
             else if (!clean_big())
                 cv_rrect(sx - 2, 6, 9, 2, 1, C_LINE);
             if ((song.playing && si == t->seq_idx) || (song.seq_mode && si == ui.cursor))

@@ -91,7 +91,7 @@ UI_SMALL static void te_dial(int32_t cx, int32_t cy, int32_t r, int32_t ratio, u
         }
     if (skin->knob == KN_DOT && ratio >= 0) {
         uint32_t a = (uint32_t)(384 + end) & 1023u;
-        te_disc(cx + ((SINE[(a + 256u) & 1023u] * (r - 1)) >> 15), cy + ((SINE[a] * (r - 1)) >> 15), 3, C_WHITE);
+        te_disc(cx + ((SINE[(a + 256u) & 1023u] * (r - 1)) >> 15), cy + ((SINE[a] * (r - 1)) >> 15), 3, LOOK_ACC(C_WHITE));
     }
 }
 UI_SMALL static void te_play_icon(int32_t x, int32_t y, int playing)
@@ -285,7 +285,7 @@ UI_SMALL static void studio_tracks_draw(void)
         cv_begin(240, 36, C_BLACK);
         if (selected)
             cv_tile(1, 1, 238, 34, TE_G1);
-        cv_tile(5, 5, 24, 26, selected ? col : skin->clean ? TE_G1 : dim);   /* the track tile */
+        cv_tile(5, 5, 24, 26, selected ? LOOK_ACC(col) : skin->clean ? TE_G1 : dim);   /* the track tile */
         {
             char n[2] = {(char)('1' + i), 0};
             te_text_c(17, 10, n, selected ? C_BLACK : col);
@@ -320,11 +320,11 @@ UI_SMALL static void studio_tracks_draw(void)
             else if (on)
                 cv_rrect(38 + (int32_t)j * 10, 23, 4, 4, 1, TE_G2);
             if (song.playing && p == pos)
-                cv_rrect(36 + (int32_t)j * 10, 31, 8, 2, 1, C_WHITE);
+                cv_rrect(36 + (int32_t)j * 10, 31, 8, 2, 1, LOOK_ACC(C_WHITE));
         }
         cv_rrect(202, 24, 32, 3, 1, TE_G2);                /* the level */
         if (!silent)
-            cv_rrect(202, 24, (int32_t)level * 32 / 127, 3, 1, selected ? col : TE_G3);
+            cv_rrect(202, 24, (int32_t)level * 32 / 127, 3, 1, selected ? LOOK_ACC(col) : TE_G3);
         cv_blit(0, 40 + i * 36);
     }
     {   /* KNOB 1 swing (the global groove), 2 level, 3 steps, 4 pan of the selected track */
@@ -414,14 +414,14 @@ UI_SMALL static void drum_screen_draw(void)
         title_sig = sig;
         cv_at(0, 40);
         cv_begin(240, 44, C_BLACK);
-        cv_tile(4, 4, 34, 34, TE_DRUM);
+        cv_tile(4, 4, 34, 34, LOOK_ACC(TE_DRUM));
         fmt_int(b, (int32_t)kit + 1);
         cv_text(21 - text_w(&FONT_S, b) / 2, 13, &FONT_S, b, C_BLACK);
         cv_text(46, 6, &FONT_L, DRUM_KIT_NAMES[kit], C_WHITE);
         cv_text(192, 1, &FONT_S, "grid", drum_page == 0 ? C_WHITE : TE_G3);
         cv_text(192, 15, &FONT_S, "kit", drum_page == 1 ? C_WHITE : TE_G3);
         cv_text(192, 29, &FONT_S, "sound", drum_page == 2 ? C_WHITE : TE_G3);
-        cv_rrect(183, 7 + (int32_t)drum_page * 14, 4, 4, 2, TE_DRUM);
+        cv_rrect(183, 7 + (int32_t)drum_page * 14, 4, 4, 2, LOOK_ACC(TE_DRUM));
         cv_blit(0, 40);
     }
     sig = drum_page + drum_lane * 7u + drum_cursor * 101u + song.playing * 71u + len * 3u + ui.sheet * 7919u +
@@ -446,7 +446,7 @@ UI_SMALL static void drum_screen_draw(void)
                 if (i == drum_lane)
                     cv_rrect(0, y - 1, 240, ch + 2, 2, TE_G1);   /* the lane under edit: a band */
                 if (!skin->clean || pad_lit[i] || i == drum_lane)
-                    cv_rrect(4, y, 5, ch, 2, pad_lit[i] ? C_WHITE : i == drum_lane ? TE_DRUM : TE_G2);
+                    cv_rrect(4, y, 5, ch, 2, pad_lit[i] ? C_WHITE : i == drum_lane ? LOOK_ACC(TE_DRUM) : TE_G2);
                 for (j = 0; j < 16u; j++) {
                     uint32_t p = bank * 16u + j;
                     const dstep_t *s = &TDRUM->dstep[p < NSTEP ? p : 0];

@@ -178,7 +178,7 @@ UI_SMALL static void draw_menu(void)
                 uint16_t vc;
                 const char *v = mi_value(i, &vc);
                 char k[4] = {'K', (char)('1' + r), 0, 0};
-                cv_rrect(4, y + 2, 4, MI_DY - 8, 2, cur ? C_WHITE : TE_COL[r & 3u]);   /* the knob's colour */
+                cv_rrect(4, y + 2, 4, MI_DY - 8, 2, cur ? LOOK_ACC(C_WHITE) : skin->acc ? TE_G2 : TE_COL[r & 3u]);   /* the knob's colour */
                 xv = cv_text(14, y, &FONT_S, k, TE_COL[r & 3u]);
                 cv_text(xv + 6, y, &FONT_S, MI_NAME[i], cur ? C_WHITE : C_GRAY);
                 if (v[0] && text_w(&FONT_L, v) <= 222) {

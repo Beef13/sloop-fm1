@@ -40,7 +40,7 @@ UI_SMALL static void song_screen_draw(void)
     cv_text(236 - text_w(&FONT_S, b) - text_w(&FONT_S, "bpm") - 4, 4, &FONT_S, b, C_WHITE);
     cv_text(236 - text_w(&FONT_S, "bpm"), 4, &FONT_S, "bpm", TE_G3);
     cv_text(236 - text_w(&FONT_S, song.playing ? "playing" : "stopped"), 20, &FONT_S,
-            song.playing ? "playing" : "stopped", song.playing ? SC[1] : TE_G3);
+            song.playing ? "playing" : "stopped", song.playing ? LOOK_ACC(SC[1]) : TE_G3);
     cv_blit(0, 0);
     for (i = 0; i < 5u; i++) {
         uint32_t pos = start + i;
@@ -65,7 +65,7 @@ UI_SMALL static void song_screen_draw(void)
             cv_text(60 + w + 6, 5, &FONT_S, used ? b : "empty", selected ? C_WHITE : TE_G3);
             if (arrangement_clock.running && arrangement_clock.index == pos) {
                 cv_rect(60, 19, (int32_t)(arrangement_clock.bar + 1u) * w / (e->bars ? e->bars : 1), 2, C_WHITE);
-                cv_rrect(224, 9, 9, 9, 4, SC[1]);
+                cv_rrect(224, 9, 9, 9, 4, LOOK_ACC(SC[1]));
             }
         }
         cv_blit(0, 42 + 26u * i);
@@ -78,7 +78,7 @@ UI_SMALL static void song_screen_draw(void)
     } else {
         static const char *const L[4] = {"entry", "section", "bars", "length"};
         for (i = 0; i < 4u; i++) {
-            cv_rrect((int32_t)i * 60 + 18, 6, 24, 3, 1, SC[i]);
+            cv_rrect((int32_t)i * 60 + 18, 6, 24, 3, 1, LOOK_ACC(SC[i]));
             cv_text((int32_t)i * 60 + 30 - text_w(&FONT_S, L[i]) / 2, 12, &FONT_S, L[i], TE_G3);
         }
     }
