@@ -282,9 +282,9 @@ static uint16_t scene(int32_t x, int32_t y)
         {84, 6, 4, 41, 5}, {84, 6, 13, 41, 5}, {45, 16, 34, 31, 4}, {61, 10, 34, 35, 3}, {71, 8, 21, 39, 6}, {79, 5, 21, 42, 4},};
     static const uint8_t TOWN[2][12] = {{9, 14, 11, 17, 8, 13, 19, 10, 15, 12, 18, 9}, {5, 8, 3, 10, 6, 12, 4, 9, 5, 11, 7, 3}};
     static const uint16_t COL[3][6] = {
-        {RGB(40, 68, 64), RGB(20, 62, 44), RGB(168, 128, 60), RGB(66, 42, 36), RGB(98, 126, 118)},
-        {RGB(42, 30, 52), RGB(90, 56, 34), RGB(200, 120, 48), RGB(36, 26, 46), RGB(66, 54, 78), RGB(136, 70, 30)},
-        {RGB(32, 40, 72), RGB(20, 27, 54), RGB(140, 118, 76), RGB(84, 80, 84)}};
+        {RGB(26, 45, 42), RGB(17, 49, 36), RGB(83, 76, 42), RGB(37, 38, 32), RGB(52, 75, 68)},
+        {RGB(31, 22, 39), RGB(53, 34, 31), RGB(102, 63, 37), RGB(28, 20, 36), RGB(42, 37, 52), RGB(73, 40, 29)},
+        {RGB(21, 27, 52), RGB(16, 21, 44), RGB(70, 62, 54), RGB(44, 45, 58)}};
     static uint32_t last;                        /* (the last pixel asked for: most calls are for its neighbour) */
     static uint16_t lc;
     uint32_t c, i, k = skin->aero - 2u, u, v;
@@ -514,7 +514,7 @@ static __attribute__((noinline)) UI_SMALL void sc_drift(speck_t *p, uint32_t i, 
     int up = skin->aero == 3u;
     if (first || (uint32_t)p->y >= 240u * 16u) {
         p->kind = SP_DOT, p->c = up ? skin->trk[1] : pal_hi;
-        p->lv = i % 3u ? 3u + sc_rand(2) : 8u;   /* far, near */
+        p->lv = i % 3u ? 2u + sc_rand(2) : 5u;   /* far, near */
         sc_at(p, sc_rand(236), first ? sc_rand(236) : up ? 236u : 0u);
         p->vy = (int32_t)((i % 3u ? 7u : 12u) + sc_rand(5)), p->t = sc_rand(64);
         if (up)
@@ -541,7 +541,7 @@ static __attribute__((noinline)) UI_SMALL void sc_fire(void)                    
     uint32_t i;
     speck_t *p = &sc_p[0];
     if (!sc_t) {
-        p->kind = SP_DOT, p->c = pal_hi, p->lv = 8;
+        p->kind = SP_DOT, p->c = pal_hi, p->lv = 5;
         sc_at(p, 30u + sc_rand(180), 238);
         p->vx = (int32_t)sc_rand(9) - 4, p->vy = -100 - (int32_t)sc_rand(30);
     }
@@ -562,7 +562,7 @@ static __attribute__((noinline)) UI_SMALL void sc_fire(void)                    
     }
     for (i = 1; i < 17u; i++) {
         p = &sc_p[i];
-        p->lv = sc_t < 32u ? 12u : sc_t < 56u ? (56u - sc_t) / 2u : 0u;
+        p->lv = sc_t < 32u ? 7u : sc_t < 56u ? (59u - sc_t) / 4u : 0u;
         sc_go(p);
         p->vy += sc_t & 1u;
     }
