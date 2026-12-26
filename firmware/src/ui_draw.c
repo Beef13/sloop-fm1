@@ -59,7 +59,7 @@ UI_SMALL static void draw_head(void)
         for (i = 0; i < 5u; i++)
             cv_rect(4 + (int32_t)i * 2, 4 + (int32_t)i, 2, 10 - 2 * (int32_t)i, C_WHITE);
     } else {
-        cv_rect(4, 5, 8, 8, C_HI);
+        cv_rrect(4, 5, 8, 8, 2, C_HI);
     }
     if (rec)                                          /* recording armed: white = this track, gray = another */
         te_disc(21, 9, 4, rec == 2u ? TE_RED : C_GRAY);
@@ -82,8 +82,8 @@ UI_SMALL static void draw_head(void)
         cv_icon(156, 2, ICON_TAPE, C_GRAY);
         b[0] = (char)('1' + song.sel);
         b[1] = 0;
-        cv_rect(168, 2, 12, 16, TE_COL[song.sel & 3u]);
-        cv_text(170, 1, &FONT_S, b, C_BLACK);
+        cv_rrect(170, 1, 16, 16, 8, TE_COL[song.sel & 3u]);
+        cv_text(178 - text_w(&FONT_S, b) / 2, 1, &FONT_S, b, C_BLACK);
     } else {
         b[0] = 'T';
         b[1] = (char)('1' + song.sel);
@@ -113,25 +113,28 @@ UI_SMALL static void draw_frame(void)
     lcd_fill(0, H_HEAD, 240, Y_LABEL - H_HEAD, C_BLACK);
     lcd_fill(0, Y_SEP_END, 240, Y_GRAPH - Y_SEP_END, C_BLACK);
     lcd_fill(0, Y_GRAPH + H_GRAPH, 240, Y_FOOT - Y_GRAPH - H_GRAPH, C_BLACK);
-    for (i = 0; i < 4u; i++)                            /* left inset of each column */
-        lcd_fill(i * 60u, Y_LABEL, 4, Y_SEP_END - Y_LABEL, C_BLACK);
-    lcd_fill(0, H_HEAD, 240, 1, C_LINE);
-    lcd_fill(0, Y_FOOT - 2, 240, 1, C_LINE);
-    for (i = 1; i < 4u; i++)
-        lcd_fill(i * 60u - 1u, H_HEAD + 4, 1, Y_SEP_END - H_HEAD - 4, C_LINE);
+    for (i = 0; i < 4u; i++)                            /* right gap of each column's card */
+        lcd_fill(i * 60u + 59u, Y_LABEL - 4, 1, Y_SEP_END - Y_LABEL + 6, C_BLACK);
 }
 
 /* one column: [icon] LABEL / value unit / gauge, redrawn only when it changed.
  * ratio: 0..1000 for the gauge, -1 = no gauge. icon: ICON_* (icons.c), ICON_AUTO = by label */
-#define LABEL_X (FELUCCA_ICONS ? ICON_CELL + ICON_GAP : 0)
+#define LABEL_X (FELUCCA_ICONS && !skin->clean ? ICON_CELL + ICON_GAP : 0)
+static int16_t big_r[4];                                /* the big values' gauges */
+UI_SMALL static int big_page(const page_t *pg);
+/* a clean look shows a page without a graph as its four values only, over the whole page */
+UI_SMALL static int clean_big(void)
+{
+    return skin->clean && !ui.home && big_page(cur_page()) && !(is_drum(TSEL) && !page_for_drum(cur_page()));
+}
 UI_SMALL static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc,
                         int32_t ratio, uint32_t icon)
 {
     char l[8], v[8], u[8], key[32];
-    int32_t x, gw = 52, fx;
+    int32_t x, gw = 48, fx;
     if (icon == ICON_AUTO)
         icon = icon_for_label(label);
-    fit(l, label, &FONT_S, 54 - LABEL_X);
+    fit(l, label, &FONT_S, 56 - LABEL_X);
     fit(v, val, &FONT_S, is_eng_name(val) ? 56 : 40);   /* engine names whole */
     fit(u, unit, &FONT_S, 54 - text_w(&FONT_S, v) - 3);
     str_cpy(key, l, 8);                                 /* cache key: texts + colour + gauge */
@@ -151,6 +154,7 @@ UI_SMALL static void draw_column(uint32_t c, const char *label, const char *val,
         fit(ui.big_v[c], val, &FONT_L, 112 - (unit[0] ? 4 : 0));
         str_cpy(ui.big_u[c], unit, 8);
         ui.big_c[c] = vc;
+        big_r[c] = (int16_t)ratio;
     }
     if (c == ui.hot_col) {
         str_cpy(ui.focus_l, l, 8);
@@ -160,20 +164,26 @@ UI_SMALL static void draw_column(uint32_t c, const char *label, const char *val,
     if (!ui.force && str_eq(key, ui.col[c]))
         return;
     str_cpy(ui.col[c], key, sizeof ui.col[c]);
-    cv_begin(55, Y_SEP_END - Y_LABEL, C_BLACK);         /* x 4..58: the rule at 59 stays */
-    if (FELUCCA_ICONS && icon != ICON_NONE && l[0])
-        cv_icon(0, 1, icon, TE_COL[c & 3u]);            /* icon rows 1..10 = the label's cap height */
-    cv_text(l[0] ? LABEL_X : 0, 0, &FONT_S, l, C_GRAY);
-    x = cv_text(0, Y_VALUE - Y_LABEL, &FONT_S, v, vc);
-    cv_text(x + 3, Y_VALUE - Y_LABEL, &FONT_S, u, C_DIM);
+    if (clean_big())
+        return;
+    cv_begin(59, Y_SEP_END - Y_LABEL + 6, C_BLACK);     /* a card, x 1..58 of the column, 4 px round its text */
+    if (skin->card)
+        cv_rrect(1, 0, 58, Y_SEP_END - Y_LABEL + 6, skin->r, TE_G1);
+#define CX 5
+#define CY 3
+    if (FELUCCA_ICONS && !skin->clean && icon != ICON_NONE && l[0])
+        cv_icon(CX - 1, CY + 1, icon, TE_COL[c & 3u]);            /* icon rows 1..10 = the label's cap height */
+    cv_text(CX + (l[0] ? LABEL_X - 1 : 0), CY, &FONT_S, l, TE_G3);
+    x = cv_text(CX, CY + Y_VALUE - Y_LABEL, &FONT_S, v, vc);
+    cv_text(x + 3, CY + Y_VALUE - Y_LABEL, &FONT_S, u, TE_G3);
     if (ratio >= 0) {                                   /* gauge: track, fill, 1 px end line */
-        int32_t gy = Y_GAUGE - Y_LABEL;
+        int32_t gy = CY + Y_GAUGE - Y_LABEL;
         fx = ratio * gw / 1000;
-        cv_rect(0, gy + 1, gw, 1, C_LINE);
-        cv_rect(0, gy, fx, 3, vc == C_DIM ? C_DIM : TE_DIM[c & 3u]);
-        cv_rect(fx, gy - 1, 1, 5, vc == C_DIM ? C_HI : vc);
+        cv_rrect(CX, gy, gw, 3, 1, TE_G2);
+        if (fx > 1)
+            cv_rrect(CX, gy, fx, 3, 1, vc == C_DIM ? C_DIM : TE_COL[c & 3u]);
     }
-    cv_blit(c * 60u + 4u, Y_LABEL);
+    cv_blit(c * 60u, Y_LABEL - 4);
 }
 
 /* Matches voice.c: attack is linear, decay and release are exponential
@@ -717,11 +727,12 @@ UI_SMALL static void graph_big(void)
     for (c = 0; c < 4u; c++)
         n += ui.big_l[c][0] != 0;
     if (n > 1u) {
-        cv_rect(119, 6, 1, 112, C_LINE);
-        cv_rect(6, 62, 228, 1, C_LINE);
+        for (c = 0; c < 4u; c++)
+            if (ui.big_l[c][0])
+                cv_tile(c & 1u ? 121 : 1, (c & 2u ? 62 : 0) - cv_oy, 118, 60, TE_G1);
     }
     for (c = 0; c < 4u; c++) {
-        int32_t x0 = c & 1u ? 126 : 6, y0 = c & 2u ? 64 : 2, x;
+        int32_t x0 = c & 1u ? 130 : 10, y0 = c & 2u ? 64 : 2, x;
         if (!ui.big_l[c][0])
             continue;
         if (n == 1u) {                                  /* one value: in the middle */
@@ -731,7 +742,57 @@ UI_SMALL static void graph_big(void)
         cv_text(x0, y0 + 2, &FONT_S, ui.big_l[c], TE_COL[c & 3u]);
         x = cv_text(x0, y0 + 20, &FONT_L, ui.big_v[c], ui.big_c[c] == C_DIM ? C_DIM : ui.big_c[c] == C_WHITE ? C_WHITE : C_HI);
         if (ui.big_u[c][0])
-            cv_text(x + 4, y0 + 34, &FONT_S, ui.big_u[c], C_GRAY);
+            cv_text(x + 4, y0 + 32, &FONT_S, ui.big_u[c], C_GRAY);
+    }
+}
+
+/* the clean looks' page of values: label, value, gauge; two bands (the canvas holds 124 rows) */
+UI_SMALL static void clean_big_draw(void)
+{
+    uint32_t r, c, n = 0;
+    for (c = 0; c < 4u; c++)
+        n += ui.big_l[c][0] != 0;
+    if (n == 1u) {                                      /* one value: in the middle of the page */
+        int32_t w;
+        for (c = 0; !ui.big_l[c][0]; c++)
+            ;
+        lcd_fill(0, 21, 240, 45, C_BLACK);
+        lcd_fill(0, 156, 240, 45, C_BLACK);
+        cv_begin(240, 90, C_BLACK);
+        if (skin->card)
+            cv_tile(40, 0, 160, 90, TE_G1);
+        w = text_w(&FONT_L, ui.big_v[c]) + (ui.big_u[c][0] ? text_w(&FONT_S, ui.big_u[c]) + 4 : 0);
+        te_text_c(120, 10, ui.big_l[c], TE_G3);
+        w = cv_text(120 - w / 2, 30, &FONT_L, ui.big_v[c], ui.hot_t && ui.hot_col == c ? C_WHITE : C_HI);
+        cv_text(w + 4, 42, &FONT_S, ui.big_u[c], TE_G3);
+        if (big_r[c] >= 0) {
+            cv_rrect(60, 74, 120, 3, 1, TE_G2);
+            if (big_r[c] * 120 / 1000 > 1)
+                cv_rrect(60, 74, big_r[c] * 120 / 1000, 3, 1, TE_COL[c]);
+        }
+        cv_blit(0, 66);
+        return;
+    }
+    for (r = 0; r < 2u; r++) {
+        cv_begin(240, 90, C_BLACK);
+        for (c = r * 2u; c < r * 2u + 2u; c++) {
+            int32_t x = c & 1u ? 122 : 4, w = 114, x0, hot = ui.hot_t && ui.hot_col == c;
+            if (!ui.big_l[c][0])
+                continue;
+            if (skin->card)
+                cv_tile(x, 2, w, 84, TE_G1);
+            x += 10;
+            cv_text(x, 8, &FONT_S, ui.big_l[c], TE_G3);
+            x0 = cv_text(x, 28, &FONT_L, ui.big_v[c], ui.big_c[c] == C_DIM ? C_DIM : hot ? C_WHITE : C_HI);
+            if (ui.big_u[c][0])
+                cv_text(x0 + 4, 40, &FONT_S, ui.big_u[c], TE_G3);
+            if (big_r[c] >= 0) {
+                cv_rrect(x, 70, w - 20, 3, 1, TE_G2);
+                if (big_r[c] * (w - 20) / 1000 > 1)
+                    cv_rrect(x, 70, big_r[c] * (w - 20) / 1000, 3, 1, TE_COL[c]);
+            }
+        }
+        cv_blit(0, 21u + r * 90u);
     }
 }
 
@@ -750,6 +811,11 @@ UI_SMALL static void draw_graph(void)
     if (!ui.force && sig == ui.graph_sig)
         return;
     ui.graph_sig = sig;
+    if (clean_big()) {
+        clean_big_draw();
+        ui.graph_top = 1;
+        return;
+    }
     cv_begin(240, H_GRAPH, C_BLACK);
     cv_oy = G_OY;
     if (ui.home) {
@@ -887,11 +953,11 @@ UI_SMALL static void draw_foot(void)
             if (si >= (uint32_t)t->p[P_SLEN])
                 continue;
             if (step_on(st))
-                cv_rect(sx, 2, 2, 9, TE_COL[song.sel & 3u]);
-            else
-                cv_rect(sx, 10, 1, 1, C_DIM);
+                cv_rrect(sx - 2, 5, 9, 4, 2, TE_COL[song.sel & 3u]);
+            else if (!clean_big())
+                cv_rrect(sx - 2, 6, 9, 2, 1, C_LINE);
             if ((song.playing && si == t->seq_idx) || (song.seq_mode && si == ui.cursor))
-                cv_rect(sx - 1, 13, 3, 3, C_WHITE);
+                cv_rrect(sx - 2, 12, 9, 2, 1, C_WHITE);
         }
     }
     x = 4;

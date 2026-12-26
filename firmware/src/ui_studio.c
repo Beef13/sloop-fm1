@@ -43,34 +43,55 @@ UI_SMALL static int on_drum_page(void) { return !ui.home && cur_page()->scope ==
 
 /* ---------------------------------------------------------------- style --- */
 /* TE_G1 .. TE_G4: the greys (tiles, empty steps, labels, secondary text), gfx.c (2.7: on a theme's background) */
-#define TE_RED RGB(255, 44, 52)          /* recording, erasing */
+#define TE_RED (skin->red)          /* recording, erasing */
 /* TE_COL, TE_MID, TE_DIM: the tracks' colours, gfx.c (2.7: a theme may set them) */
 #define TE_DRUM TE_COL[3]
 
-UI_SMALL static void te_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)     /* filled circle */
+UI_SMALL static void te_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)     /* filled circle, smooth */
 {
-    int32_t y, x;
-    for (y = -r; y <= r; y++)
-        for (x = -r; x <= r; x++)
-            if (x * x + y * y <= r * r + r)
-                cv_pset(cx + x, cy + y, c);
+    cv_rrect(cx - r, cy - r, 2 * r + 1, 2 * r + 1, r, c);
 }
-/* a dial: a 270-degree ring (lit up to the value), a pointer; ratio 0..1000, -1 = a plain ring */
+/* the angle of (x, y), 0..1023 clockwise from the right (within 1 %) */
+UI_SMALL static int32_t te_atan(int32_t x, int32_t y)
+{
+    int32_t ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, a;
+    if (!ax && !ay)
+        return 0;
+    a = ax >= ay ? ay * 1024 / ax : ax * 1024 / ay;
+    a = a * (163 - a * 35 / 1024) / 1024;
+    if (ay > ax)
+        a = 256 - a;
+    if (x < 0)
+        a = 512 - a;
+    return (y < 0 ? 1024 - a : a) & 1023;
+}
+/* a knob, as the look draws it: a ring lit up to the value; a slider; a thin ring with a dot at the value.
+ * ratio 0..1000, -1 = a plain ring */
 UI_SMALL static void te_dial(int32_t cx, int32_t cy, int32_t r, int32_t ratio, uint16_t c, uint16_t dim)
 {
-    int32_t i, end = ratio < 0 ? 768 : ratio * 768 / 1000;
-    for (i = 0; i <= 768; i += 8) {
-        uint32_t a = (uint32_t)(384 + i) & 1023u;
-        int32_t co = SINE[(a + 256u) & 1023u], si = SINE[a], k;
-        uint16_t col = ratio < 0 || i <= end ? c : dim;
-        for (k = r - 2; k <= r; k++)
-            cv_pset(cx + ((co * k) >> 15), cy + ((si * k) >> 15), col);
+    int32_t x, y, w = skin->knob == KN_DOT ? 24 : 48, end = ratio < 0 ? 768 : ratio * 768 / 1000;
+    if (skin->knob == KN_SLIDER && ratio >= 0) {
+        int32_t px = cx - 20 + ratio * 40 / 1000;
+        cv_rrect(cx - 22, cy, 45, 3, 1, TE_G2);
+        if (px > cx - 22)
+            cv_rrect(cx - 22, cy, px - cx + 22, 3, 1, c);
+        te_disc(px, cy + 1, 4, c);
+        return;
     }
-    if (ratio >= 0) {
+    for (y = -r - 1; y <= r + 1; y++)
+        for (x = -r - 1; x <= r + 1; x++) {
+            int32_t d = (int32_t)isqrt32((uint32_t)(x * x + y * y) * 256u), o = r * 16 + 8 - d, n = d - (r * 16 - w) + 8, a, g;
+            a = o < n ? o : n;
+            if (a <= 0)
+                continue;
+            g = (te_atan(x, y) - 384) & 1023;
+            if (g > 768)
+                continue;
+            cv_mix(cx + x, cy + y, g <= end && ratio ? c : dim, (uint32_t)(a > 16 ? 16 : a));
+        }
+    if (skin->knob == KN_DOT && ratio >= 0) {
         uint32_t a = (uint32_t)(384 + end) & 1023u;
-        int32_t co = SINE[(a + 256u) & 1023u], si = SINE[a];
-        cv_line(cx, cy, cx + ((co * (r - 4)) >> 15), cy + ((si * (r - 4)) >> 15), C_WHITE);
-        te_disc(cx, cy, 2, C_WHITE);
+        te_disc(cx + ((SINE[(a + 256u) & 1023u] * (r - 1)) >> 15), cy + ((SINE[a] * (r - 1)) >> 15), 3, C_WHITE);
     }
 }
 UI_SMALL static void te_play_icon(int32_t x, int32_t y, int playing)
@@ -80,7 +101,7 @@ UI_SMALL static void te_play_icon(int32_t x, int32_t y, int playing)
         for (i = 0; i < 12; i++)
             cv_rect(x + i, y + i / 2, 1, 14 - i, C_WHITE);   /* a triangle */
     else
-        cv_rect(x, y + 1, 12, 12, TE_G3);
+        cv_rrect(x, y + 1, 12, 12, 2, TE_G3);
 }
 UI_SMALL static uint32_t studio_hash(uint32_t h, const char *p)
 { while (*p) h = h * 31u + (uint8_t)*p++; return h; }
@@ -112,7 +133,7 @@ UI_SMALL static void te_dials(int32_t y0, const char *const lab[4], const char *
     *cache = sig;
     cv_begin(240, ui.msg_t ? 240u - (uint32_t)y0 : 40u, C_BLACK);
     if (ui.msg_t) {                                     /* a message: a white bar */
-        cv_rect(0, 10, 240, 32, C_WHITE);
+        cv_tile(4, 10, 232, 32, C_WHITE);
         cv_text((240 - text_w(&FONT_S, ui.msg)) / 2, 18, &FONT_S, ui.msg, C_BLACK);
         cv_blit(0, (uint32_t)y0);
         return;
@@ -202,10 +223,10 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
         cv_text(122, 5, &FONT_S, arrangement_enabled ? "song" : "loop", TE_G3);
     }
     for (k = 0; k < 4u; k++)                           /* the four beats of the bar */
-        cv_rect(104 + (int32_t)k * 9, 26, 7, 7, playing && beat % 4u == k ? (k ? C_WHITE : TE_RED) : TE_G2);
+        cv_rrect(104 + (int32_t)k * 10, 26, 7, 7, 3, playing && beat % 4u == k ? (k ? C_WHITE : TE_RED) : TE_G2);
     if (song.rec) {
-        te_disc(224, 12, 8, TE_RED);
-        cv_text(176, 4, &FONT_S, "rec", TE_RED);
+        te_disc(226, 12, skin->clean ? 5 : 8, TE_RED);
+        cv_text(skin->clean ? 192 : 176, 4, &FONT_S, "rec", TE_RED);
         if (song.g[G_CLOCK] != 0)                       /* the click is on */
             cv_text(168, 22, &FONT_S, "click", TE_G3);
     } else {
@@ -214,13 +235,12 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
         if (sect >= 0) {                               /* (2.7.2) which section (A..D) is playing, SONG-layer colours */
             char sb[2] = {(char)('A' + (sect & 3)), 0};
             int32_t bw = text_w(&FONT_S, sb) + 8, bx = tx - bw - 6;
-            cv_rect(bx, 3, bw, 14, playing ? TE_COL[sect & 3] : TE_DIM[sect & 3]);
+            cv_rrect(bx, 4, bw, 16, 4, playing ? TE_COL[sect & 3] : TE_DIM[sect & 3]);
             cv_text(bx + 4, 5, &FONT_S, sb, C_BLACK);
         }
         if (song.solo)
             cv_text(236 - text_w(&FONT_S, "solo"), 22, &FONT_S, "solo", C_WHITE);
     }
-    cv_rect(0, 39, 240, 1, TE_G1);
     cv_blit(0, 0);
 }
 
@@ -259,22 +279,24 @@ UI_SMALL static void studio_tracks_draw(void)
         if (!ui.force && h == rows[i]) continue;
         rows[i] = h;
         cv_begin(240, 36, C_BLACK);
-        cv_rect(2, 3, 26, 30, selected ? col : dim);   /* the track tile */
+        if (selected)
+            cv_tile(1, 1, 238, 34, TE_G1);
+        cv_tile(5, 5, 24, 26, selected ? col : skin->clean ? TE_G1 : dim);   /* the track tile */
         {
             char n[2] = {(char)('1' + i), 0};
-            cv_text(11, 10, &FONT_S, n, selected ? C_BLACK : col);
+            te_text_c(17, 10, n, selected ? C_BLACK : col);
         }
-        cv_text(34, 1, &FONT_S, b, selected ? C_WHITE : TE_G4);
+        cv_text(36, 3, &FONT_S, b, selected ? C_WHITE : TE_G4);
         if (34 + text_w(&FONT_S, b) + 6 + text_w(&FONT_S, e) < 196)
-            cv_text(34 + text_w(&FONT_S, b) + 6, 1, &FONT_S, e, selected ? col : TE_G3);
+            cv_text(36 + text_w(&FONT_S, b) + 6, 3, &FONT_S, e, selected ? col : TE_G3);
         if (rec) {
-            cv_rect(200, 2, 36, 15, TE_RED);
-            cv_text(206, 1, &FONT_S, "rec", C_WHITE);
+            cv_rrect(200, 3, 34, 15, 4, TE_RED);
+            te_text_c(217, 3, "rec", RGB(255, 255, 255));
         } else if (solo) {
-            cv_rect(200, 2, 36, 15, C_WHITE);
-            cv_text(202, 1, &FONT_S, "solo", C_BLACK);
+            cv_rrect(198, 3, 36, 15, 4, C_WHITE);
+            te_text_c(216, 3, "solo", C_BLACK);
         } else if (silent) {
-            cv_text(204, 1, &FONT_S, "mute", TE_G3);
+            cv_text(234 - text_w(&FONT_S, "mute"), 3, &FONT_S, "mute", TE_G3);
         }
         for (j = 0; j < 16u; j++) {                    /* the 16 steps in view */
             uint32_t p = bank * 16u + j, on = 0;
@@ -289,16 +311,16 @@ UI_SMALL static void studio_tracks_draw(void)
                     for (k = a; k < z; k++) if (trk_step_on(t, k)) on = 2;
                 }
             }
-            cv_rect(34 + (int32_t)j * 10, 21, 8, 9,
-                    !on ? C_BLACK : on == 2u ? (silent ? TE_G3 : selected ? col : dim) : TE_G1);
-            if (on == 2u && !selected && !silent)
-                cv_rect(34 + (int32_t)j * 10, 21, 8, 2, col);
+            if (on == 2u)
+                cv_rrect(36 + (int32_t)j * 10, 21, 8, 8, 2, silent ? TE_G3 : selected ? col : TE_MID[i]);
+            else if (on)
+                cv_rrect(38 + (int32_t)j * 10, 23, 4, 4, 1, TE_G2);
             if (song.playing && p == pos)
-                cv_rect(34 + (int32_t)j * 10, 31, 8, 2, C_WHITE);
+                cv_rrect(36 + (int32_t)j * 10, 31, 8, 2, 1, C_WHITE);
         }
-        cv_rect(198, 23, 38, 5, TE_G1);                /* the level */
+        cv_rrect(202, 24, 32, 3, 1, TE_G2);                /* the level */
         if (!silent)
-            cv_rect(198, 23, (int32_t)level * 38 / 127, 5, selected ? col : TE_G3);
+            cv_rrect(202, 24, (int32_t)level * 32 / 127, 3, 1, selected ? col : TE_G3);
         cv_blit(0, 40 + i * 36);
     }
     {   /* KNOB 1 swing (the global groove), 2 level, 3 steps, 4 pan of the selected track */
@@ -387,14 +409,14 @@ UI_SMALL static void drum_screen_draw(void)
         char b[8];
         title_sig = sig;
         cv_begin(240, 44, C_BLACK);
-        cv_rect(2, 4, 34, 34, TE_DRUM);
+        cv_tile(4, 4, 34, 34, TE_DRUM);
         fmt_int(b, (int32_t)kit + 1);
-        cv_text(19 - text_w(&FONT_S, b) / 2, 13, &FONT_S, b, C_BLACK);
-        cv_text(44, 6, &FONT_L, DRUM_KIT_NAMES[kit], C_WHITE);
-        cv_text(194, 1, &FONT_S, "grid", drum_page == 0 ? C_WHITE : TE_G3);
-        cv_text(194, 15, &FONT_S, "kit", drum_page == 1 ? C_WHITE : TE_G3);
-        cv_text(194, 29, &FONT_S, "sound", drum_page == 2 ? C_WHITE : TE_G3);
-        cv_rect(188, 5 + (int32_t)drum_page * 14, 3, 9, TE_DRUM);
+        cv_text(21 - text_w(&FONT_S, b) / 2, 13, &FONT_S, b, C_BLACK);
+        cv_text(46, 6, &FONT_L, DRUM_KIT_NAMES[kit], C_WHITE);
+        cv_text(192, 1, &FONT_S, "grid", drum_page == 0 ? C_WHITE : TE_G3);
+        cv_text(192, 15, &FONT_S, "kit", drum_page == 1 ? C_WHITE : TE_G3);
+        cv_text(192, 29, &FONT_S, "sound", drum_page == 2 ? C_WHITE : TE_G3);
+        cv_rrect(183, 7 + (int32_t)drum_page * 14, 4, 4, 2, TE_DRUM);
         cv_blit(0, 40);
     }
     sig = drum_page + drum_lane * 7u + drum_cursor * 101u + song.playing * 71u + len * 3u + ui.sheet * 7919u +
@@ -415,7 +437,10 @@ UI_SMALL static void drum_screen_draw(void)
             int32_t lp = ui.sheet ? 5 : 6, ch = lp - 1;   /* (2.8.1) the lanes squeeze up to free the bottom for the sheet bar */
             for (i = 0; i < DRUM_LANES; i++) {
                 int32_t y = (int32_t)i * lp + 2;
-                cv_rect(2, y, 6, ch, pad_lit[i] ? C_WHITE : i == drum_lane ? TE_DRUM : TE_G2);
+                if (i == drum_lane)
+                    cv_rrect(0, y - 1, 240, ch + 2, 2, TE_G1);   /* the lane under edit: a band */
+                if (!skin->clean || pad_lit[i] || i == drum_lane)
+                    cv_rrect(4, y, 5, ch, 2, pad_lit[i] ? C_WHITE : i == drum_lane ? TE_DRUM : TE_G2);
                 for (j = 0; j < 16u; j++) {
                     uint32_t p = bank * 16u + j;
                     const dstep_t *s = &TDRUM->dstep[p < NSTEP ? p : 0];
@@ -423,15 +448,17 @@ UI_SMALL static void drum_screen_draw(void)
                     if (p >= len) continue;
                     c = dstep_has(s, i) ? lvl_col(dstep_lvl(s, i)) : i == drum_lane ? TE_G2 : TE_G1;
                     if (song.playing && p == TDRUM->seq_idx && c == TE_G1) c = TE_G2;
-                    cv_rect(12 + (int32_t)j * 14, y, 12, ch, c);
+                    if (dstep_has(s, i))
+                        cv_rrect(13 + (int32_t)j * 14, y, 11, ch, 2, c);
+                    else                                    /* an empty step: a dot */
+                        cv_rect(17 + (int32_t)j * 14, y + ch / 2 - 1, 2, 2, i == drum_lane || (song.playing && p == TDRUM->seq_idx) ? TE_G3 : TE_G2);
                     if (dstep_has(s, i) && dstep_rat(s, i)) {   /* a ratchet: a notch per extra hit */
                         uint32_t r;
                         for (r = 0; r < dstep_rat(s, i); r++)
-                            cv_rect(13 + (int32_t)j * 14 + (int32_t)r * 3, y + 1, 2, 1, C_BLACK);
+                            cv_rect(15 + (int32_t)j * 14 + (int32_t)r * 3, y + 2, 2, 1, C_BLACK);
                     }
                     if (p == drum_cursor && i == drum_lane) {
-                        cv_rect(11 + (int32_t)j * 14, y - 1, 14, 1, C_WHITE);
-                        cv_rect(11 + (int32_t)j * 14, y + ch, 14, 1, C_WHITE);
+                        cv_frame(11 + (int32_t)j * 14, y - 2, 15, ch + 4, 3, 1, C_WHITE, dstep_has(s, i) ? c : TE_G1);
                     }
                 }
             }
@@ -451,13 +478,12 @@ UI_SMALL static void drum_screen_draw(void)
                                                         * framed, a tuned or shortened / lengthened one marked */
             for (i = 0; i < DRUM_LANES; i++) {
                 int32_t x = 2 + (int32_t)(i % 4u) * 60, y = (int32_t)(i / 4u) * 25;
-                cv_rect(x, y, 56, 23, pad_lit[i] ? TE_DRUM : TE_G1);
+                cv_tile(x, y, 56, 23, pad_lit[i] ? TE_DRUM : i == drum_lane ? TE_G2 : TE_G1);
                 if (drum_page == 2u && i == drum_lane) {
-                    cv_rect(x, y, 56, 1, C_WHITE), cv_rect(x, y + 22, 56, 1, C_WHITE);
-                    cv_rect(x, y, 1, 23, C_WHITE), cv_rect(x + 55, y, 1, 23, C_WHITE);
+                    cv_frame(x, y, 56, 23, skin->r, 1, C_WHITE, pad_lit[i] ? TE_DRUM : TE_G2);
                 }
                 if (drum_page == 2u && (drum_tune[i] || drum_dec[i]))
-                    cv_rect(x + 3, y + 3, 4, 4, TE_DRUM);
+                    cv_rrect(x + 4, y + 4, 4, 4, 2, TE_DRUM);
                 te_text_c(x + 28, y + 4, LANE_SHORT[i], pad_lit[i] ? C_BLACK : i == drum_lane ? C_WHITE : TE_G3);
             }
         }
@@ -783,8 +809,8 @@ UI_SMALL static void rec_rows(uint32_t rt, uint32_t take, uint32_t y0, uint32_t 
         uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, 64), armed = i == rt;
         int32_t y = (int32_t)i * 19;
         char b[16];
-        if (armed) cv_rect(0, y, 240, 18, TE_RED), cv_rect(1, y + 1, 238, 16, C_BLACK);
-        cv_rect(4, y + 3, 12, 12, armed ? TE_COL[i] : TE_DIM[i]);
+        if (armed) cv_tile(1, y, 238, 18, TE_G1);
+        cv_rrect(5, y + 4, 10, 10, 3, armed ? TE_COL[i] : TE_DIM[i]);
         if (i == TRK_DRUM) str_cpy(b, DRUM_KIT_NAMES[drum_kit()], sizeof b);
         else trk_short_name(i, b);
         b[10] = 0;
@@ -793,7 +819,10 @@ UI_SMALL static void rec_rows(uint32_t rt, uint32_t take, uint32_t y0, uint32_t 
             uint32_t a = j * len / 16u, z = (j + 1u) * len / 16u, k, on = 0;
             if (z == a) z = a + 1u;
             for (k = a; k < z && k < NSTEP; k++) if (trk_step_on(t, k)) on = 1;
-            cv_rect(106 + (int32_t)j * 8, y + 5, 6, 8, on ? (armed ? TE_COL[i] : TE_DIM[i]) : TE_G1);
+            if (on)
+                cv_rrect(106 + (int32_t)j * 8, y + 6, 6, 6, 2, armed ? TE_COL[i] : TE_MID[i]);
+            else
+                cv_rect(108 + (int32_t)j * 8, y + 8, 2, 2, TE_G2);
         }
     }
     cv_blit(0, y0);

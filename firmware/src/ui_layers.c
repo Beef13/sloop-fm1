@@ -587,6 +587,11 @@ typedef struct {
     uint8_t cond;                /* top left: the step's fill condition (FC_FILL an "F", FC_NOFILL an "x"), 0 = none */
 } tile_t;
 
+/* a clean look leaves out the faint tick that only repeats a tile's track colour */
+UI_SMALL static int tick_dim(uint16_t c)
+{
+    return skin->clean && (c == TE_DIM[0] || c == TE_DIM[1] || c == TE_DIM[2] || c == TE_DIM[3]);
+}
 UI_SMALL static void tiles_draw(const tile_t *tl, uint32_t *cache)
 {
     uint32_t r, c, sig = 7u;
@@ -602,9 +607,11 @@ UI_SMALL static void tiles_draw(const tile_t *tl, uint32_t *cache)
             const tile_t *t = &tl[r * 4u + c];
             int32_t x = 2 + (int32_t)c * 60;
             uint32_t m;
-            cv_rect(x, 2, 56, 32, t->bg);
-            if (t->top)
-                cv_rect(x, 2, 56, 3, t->top);
+            if (skin->clean && !t->lab[0] && t->bg == TE_G1)
+                continue;                               /* (a key with no function: nothing) */
+            cv_tile(x, 2, 56, 32, t->bg);
+            if (t->top && !tick_dim(t->top))
+                cv_rrect(x + 20, 5, 16, 2, 1, t->top);
             te_text_c(x + 28, 9, t->lab, t->fg);
             for (m = 0; m < t->marks; m++)
                 cv_rect(x + 22 + (int32_t)m * 5, 27, 3, 3, t->fg);
@@ -643,10 +650,10 @@ UI_SMALL static void punch_tiles_draw(const tile_t *tl, uint32_t *cache)
         for (c = 0; c < 4u; c++) {                      /* the white keys */
             const tile_t *t = &tl[r * 4u + c];
             int32_t x = 2 + (int32_t)c * 60;
-            cv_rect(x, 19, 56, 17, t->bg);
-            if (t->top)
-                cv_rect(x, 19, 56, 2, t->top);
-            te_text_c(x + 28, 20, t->lab, t->fg);
+            cv_tile(x, 19, 56, 16, t->bg);
+            if (t->top && !tick_dim(t->top))
+                cv_rrect(x + 20, 33, 16, 2, 1, t->top);
+            te_text_c(x + 28, 19, t->lab, t->fg);
         }
         for (i = 16u; i < PUNCH_NFX; i++) {             /* the black keys of this row */
             const tile_t *t = &tl[i];
@@ -655,8 +662,8 @@ UI_SMALL static void punch_tiles_draw(const tile_t *tl, uint32_t *cache)
                 continue;
             x = w % 4 < 3 ? 60 * (w % 4 + 1) - PT_BW / 2 : 238 - PT_BW;
             if (t->bg == C_BLACK)
-                cv_rect(x, 0, PT_BW, 17, TE_G2);         /* an outline: a black key on the black screen */
-            cv_rect(x + 1, 1, PT_BW - 2, 15, t->bg);
+                cv_rrect(x, 0, PT_BW, 17, skin->r, TE_G2);         /* an outline: a black key on the black screen */
+            cv_rrect(x + 1, 1, PT_BW - 2, 15, skin->r - 1, t->bg);
             te_text_c(x + PT_BW / 2, 1, t->lab, t->fg);
         }
         cv_blit(0, 40 + r * 36);
@@ -677,12 +684,11 @@ UI_SMALL static void layer_title(const char *name, const char *sub, uint16_t col
     cv_text(4 + text_w(&FONT_L, name) + 10, 18, &FONT_S, ui.msg_t ? ui.msg : sub, ui.msg_t ? C_WHITE : TE_G3);
     if (locked) {                                         /* locked open (HOME): any button lets it go */
         int32_t w = (int32_t)text_w(&FONT_S, "LOCK") + 8;
-        cv_rect(236 - w, 4, w, 15, C_WHITE);
+        cv_rrect(236 - w, 4, w, 16, 4, C_WHITE);
         cv_text(240 - w, 4, &FONT_S, "LOCK", C_BLACK);
     } else if (hdr_r[0]) {                                /* (2.7.2) a right-aligned readout (FX: the fade), like a knob's */
         cv_text(236 - text_w(&FONT_S, hdr_r), 4, &FONT_S, hdr_r, TE_G3);
     }
-    cv_rect(0, 38, 240, 1, TE_G1);
     cv_blit(0, 0);
 }
 

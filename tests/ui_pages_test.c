@@ -858,21 +858,21 @@ int main(int argc, char **argv)
             check(ok, "theme (2.7): checked (CRC, the strongest step and the accent standing out from the background, a "
                       "printable name); a first-beta THM1 taken with an accent");
             ui.menu = 1; ui.menu_sel = MI_COLOR; ui.force = 1; frame();
-            settings.palette = 4; theme_on = 0; palette_set(4);
+            settings.palette = NPALETTES - 1u; theme_on = 0; palette_set(NPALETTES - 1u);
             encs[panel.enc[EN_K1]] = 1; frame();      /* no theme: MONO -> GREEN, as ever */
             ok = settings.palette == 0u && !theme_on;
-            settings.palette = 4; palette_set(4);
+            settings.palette = NPALETTES - 1u; palette_set(NPALETTES - 1u);
             theme = th; theme_valid = 1;
             encs[panel.enc[EN_K1]] = 1; frame();      /* MONO -> SUNSET */
-            ok &= theme_on && settings.palette == 4u && pal[0] == th.c[0] && pal[4] == th.c[4] && C_BLACK == th.bg &&
+            ok &= theme_on && settings.palette == NPALETTES - 1u && pal[0] == th.c[0] && pal[4] == th.c[4] && C_BLACK == th.bg &&
                   TE_COL[0] == th.trk[0] && TE_COL[3] == th.trk[3] && TE_MID[1] == rgb565_scale(th.trk[1], 2, 3) &&
                   (lights_word() >> 30 & 1u) && !strcmp(mi_value(MI_COLOR, &(uint16_t){0}), "SUNSET") && C_WHITE == th.hi;
             ui.force = 1; frame(); ppm("menu-theme");
             ui.menu = 0; go_home(); ui.force = 1; frame(); frame(); ppm("tracks-theme");   /* (a page in the theme) */
             open_family(FAM_EDIT); ui.force = 1; frame(); frame(); ppm("edit-theme");
             studio_open(SC_SONG); ui.force = 1; frame(); frame(); ppm("song-theme");
-            check(PAGES[ui.page].scope == SC_SONG && swap16(screen[179 * 240 + 10]) == th.trk[0] &&
-                  swap16(screen[179 * 240 + 190]) == th.trk[3],
+            check(PAGES[ui.page].scope == SC_SONG && swap16(screen[179 * 240 + 30]) == th.trk[0] &&
+                  swap16(screen[179 * 240 + 210]) == th.trk[3],
                   "theme (2.7.2): the SONG screen's sections in the theme's track colours");
             go_home();
             {   /* a light theme (the editor's Light <-> dark on GREEN: the five the other way, white, a black accent):

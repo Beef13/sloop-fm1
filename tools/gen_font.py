@@ -25,8 +25,11 @@ FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 # anti-aliasing at their design size and enlarged by an integer factor
 # SLOOP 2.6: Terminus Bold (the same 8 x 16 cell and advances as the regular one: no layout moves), drawn in
 # capitals only (gfx.c glyph); the regular ter-u16n.bdf stays for the web editor's font (gen_webfont.py)
-SIZES = [("S", "ter-u16b.bdf", 16, 1, True, 32, 255),   # Latin-1 (Hügelton needs the umlaut)
-         ("L", "ter-u16b.bdf", 16, 2, True, 32, 95)]   # values / titles: digits, signs, capitals
+# themes: Inter (assets/fonts/Inter-LICENSE.txt), capitals and lower case, in the same cells as Terminus: no layout moves
+_f, _ps, _pl = "Inter[opsz,wght].ttf", 13, 25                    # px of S and L
+SIZES = [("S", _f, _ps, 1, False, 32, 126), ("L", _f, _pl, 1, False, 32, 126)]
+CELL = {_ps: (0, 16, 12), _pl: (0, 32, 24)}
+AXES = {_ps: [14, 560], _pl: [28, 560]}     # optical size, weight
 PAD = 2
 
 
@@ -101,11 +104,28 @@ def render_bdf(path, scale, first, last):
     return ch * scale, out
 
 
+def render_cell(font, px, first, last):
+    wght, h, base = CELL[px]
+    font.set_variation_by_axes(AXES.get(px, [wght]))
+    glyphs = []
+    for c in range(first, last + 1):
+        own = font.getlength(chr(c))
+        # digits share one width, each centred in it (no libraqm needed for the tnum feature)
+        adv = int(round((max(map(font.getlength, "0123456789")) if chr(c).isdigit() else own) - (0.5 if px < 20 and chr(c).isdigit() else 0)))
+        bw = adv + 2 * PAD
+        img = Image.new("L", (bw, h), 0)
+        ImageDraw.Draw(img).text((PAD + ((adv - own) / 2 if chr(c).isdigit() else 0), base), chr(c), font=font, fill=255, anchor="ls")
+        glyphs.append((adv, bw, [min(15, (v + 8) // 17) for v in img.tobytes()]))
+    return h, glyphs
+
+
 def render(ttf, px, scale, pixel, first, last):
     if ttf.endswith(".bdf"):
         return render_bdf(FONTS / ttf, scale, first, last)
     font = ImageFont.truetype(str(FONTS / ttf), px)
     feats = None if pixel else ["tnum"]
+    if px in CELL:
+        return render_cell(font, px, first, last)
     asc, desc = font.getmetrics()
     top = max(0, font.getbbox("A8|(", features=feats)[1] - 1)
     h = asc + desc - top
@@ -144,6 +164,36 @@ def main(out):
             lines.append("")
             print(f"font {name}: {ttf} {px}px h {h}, digit adv {glyphs[ord('0') - first][0]}, "
                   f"the {bname} bitmaps at {scale}x (0 B)")
+            continue
+        if px in CELL:                                 # trimmed to the ink, 4 bits (S) or 2 bits (L) of alpha a pixel
+            bits = 4 if px < 20 else 2
+            data, offs, box = [], [], []
+            for adv, bw, g in glyphs:
+                on = [(i % bw, i // bw) for i, v in enumerate(g) if (v if bits == 4 else round(v / 5))]
+                x0, y0, x1, y1 = (min(x for x, _ in on), min(y for _, y in on), max(x for x, _ in on) + 1,
+                                  max(y for _, y in on) + 1) if on else (0, 0, 0, 0)
+                offs.append(len(data))
+                box.append((x0, y0, x1 - x0, y1 - y0))
+                acc = n = 0
+                for y in range(y0, y1):
+                    for x in range(x0, x1):
+                        v = g[y * bw + x]
+                        acc, n = acc << bits | (v if bits == 4 else round(v / 5)), n + bits
+                        if n == 8:
+                            data.append(acc)
+                            acc = n = 0
+                if n:
+                    data.append(acc << (8 - n))
+            lines.append(f"static const uint8_t FONT_{name}_DATA[{len(data)}] = {{" + ", ".join(map(str, data)) + "};")
+            lines.append(f"static const uint16_t FONT_{name}_OFF[{len(offs)}] = {{" + ", ".join(map(str, offs)) + "};")
+            lines.append(f"static const uint8_t FONT_{name}_ADV[{len(glyphs)}] = {{" +
+                         ", ".join(str(a) for a, _, _ in glyphs) + "};")
+            lines.append(f"static const uint8_t FONT_{name}_BOX[{len(box)}][4] = {{" +
+                         ", ".join("{%d, %d, %d, %d}" % b for b in box) + "};")
+            lines.append(f"static const felucca_font_t FONT_{name} = {{ {h}, {PAD}, {first}, {last}, 0, FONT_{name}_ADV, 0, "
+                         f"FONT_{name}_OFF, FONT_{name}_DATA, {bits}, FONT_{name}_BOX }};")
+            lines.append("")
+            print(f"font {name}: {ttf} {px}px h {h}, {bits} bits, {len(data) + 7 * len(glyphs)} B with its tables")
             continue
         data, offs = [], []
         one = all(v in (0, 15) for _, _, g in glyphs for v in g)   # on / off only: 1 bit a pixel

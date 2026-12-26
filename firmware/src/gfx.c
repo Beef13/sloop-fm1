@@ -24,6 +24,7 @@ typedef struct {               /* proportional, see tools/gen_font.py */
     const uint8_t *data;
     uint8_t bits;              /* SLOOP 2.6: 1 = 1 bit a pixel (a pixel font: glyph rows one after the other, high
                                 * bit first, each glyph from a whole byte); 0 = 2 pixels a byte, alpha 0..15 */
+    const uint8_t (*box)[4];   /* reskin: not 0: each glyph trimmed to its ink (x, y, w, h), bits (2, 4) of alpha a pixel */
 } felucca_font_t;
 #include "felucca_font.h"
 
@@ -49,8 +50,26 @@ static const palette_t PALETTES[] = {
     {"CYAN", {RGB(0, 30, 50), RGB(0, 62, 96), RGB(16, 112, 160), RGB(56, 172, 222), RGB(140, 222, 255)}},
     {"RED", {RGB(52, 8, 8), RGB(100, 18, 14), RGB(170, 36, 26), RGB(226, 64, 48), RGB(255, 112, 92)}},
     {"MONO", {RGB(40, 40, 40), RGB(80, 80, 80), RGB(130, 130, 130), RGB(186, 186, 186), RGB(226, 226, 226)}},
+    {"LINEN", {RGB(228, 220, 208), RGB(146, 138, 124), RGB(110, 102, 90), RGB(76, 70, 60), RGB(40, 36, 30)}},
 };
 #define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
+/* themes: the looks at the end of MENU > COLOR. Each sets the background, the greys, the tracks' colours, how round a
+ * tile is, what a knob looks like and whether labels keep their lower case. LINEN stays first and new ones go last: a
+ * saved COLOR is a number */
+enum { KN_RING, KN_SLIDER, KN_DOT };
+typedef struct {
+    uint16_t bg, hi, g[4], trk[4];
+    uint8_t r, knob, lower;                      /* lower: 0 capitals, 1 as written, 2 sentence case */
+    uint8_t clean, card;                         /* clean: the pages pared down; card: its values on tiles */
+    uint16_t red;
+} skin_t;
+#define NSKIN 1u
+static const skin_t SKINS[NSKIN] = {
+    /* the quiet looks: sentence case, larger type, no repeated values, muted colours */
+    {RGB(248, 244, 236), RGB(32, 28, 24), {RGB(236, 230, 220), RGB(206, 198, 184), RGB(110, 102, 90), RGB(64, 58, 50)},
+     {RGB(94, 110, 84), RGB(154, 90, 66), RGB(140, 110, 56), RGB(82, 98, 122)}, 4, KN_RING, 2, 1, 0, RGB(180, 66, 54)},
+};
+static const skin_t *skin = &SKINS[0];           /* (another palette: the first look's shapes) */
 static uint16_t pal[5];
 #define C_LINE pal[0]                /* 1 rules, separators */
 #define C_DIM pal[1]                 /* 2 inactive, empty steps, units */
@@ -170,12 +189,24 @@ static void palette_set(uint32_t i)              /* built-in palette i, or the t
         pal[k] = cu ? theme.c[k] : PALETTES[i % NPALETTES].c[k];
     pal_bg = cu ? theme.bg : 0u;
     pal_hi = cu ? theme.hi : 0xFFFFu;
+    skin = &SKINS[0];
     for (k = 0; k < 4u; k++)
         te_g[k] = te_gray(TE_G_DEF[k]);
     for (k = 0; k < 4u; k++) {
         TE_COL[k] = cu ? theme.trk[k] : TE_COL_DEF[k];
         TE_MID[k] = cu ? rgb565_scale(theme.trk[k], 2u, 3u) : TE_MID_DEF[k];
         TE_DIM[k] = cu ? rgb565_scale(theme.trk[k], 1u, 3u) : TE_DIM_DEF[k];
+    }
+    if (!cu && i % NPALETTES >= NPALETTES - NSKIN) {
+        skin = &SKINS[i % NPALETTES - (NPALETTES - NSKIN)];
+        pal_bg = skin->bg;
+        pal_hi = skin->hi;
+        for (k = 0; k < 4u; k++) {
+            te_g[k] = skin->g[k];
+            TE_COL[k] = skin->trk[k];
+            TE_MID[k] = rgb565_over(skin->trk[k], 5u, 8u);
+            TE_DIM[k] = rgb565_over(skin->trk[k], 3u, 10u);
+        }
     }
 }
 
@@ -228,6 +259,66 @@ static void cv_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
             cv_px[(uint32_t)y * cv_w + (uint32_t)i] = sc;
 }
 
+/* colour c at a / 16 over the pixel that is there */
+static void cv_mix(int32_t x, int32_t y, uint32_t c, uint32_t a)
+{
+    uint32_t b, i;
+    y += cv_oy;
+    if ((uint32_t)x >= cv_w || (uint32_t)y >= cv_h || !a)
+        return;
+    i = (uint32_t)y * cv_w + (uint32_t)x;
+    if (a < 16u) {
+        b = swap16(cv_px[i]);
+        c = ((((b >> 11) & 31u) * (16u - a) + ((c >> 11) & 31u) * a) >> 4) << 11 |
+            ((((b >> 5) & 63u) * (16u - a) + ((c >> 5) & 63u) * a) >> 4) << 5 |
+            (((b & 31u) * (16u - a) + (c & 31u) * a) >> 4);
+    }
+    cv_px[i] = swap16(c);
+}
+static uint32_t gfx_isqrt(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    for (; b; b >>= 2)
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+    return r;
+}
+/* a rectangle with round, smooth corners */
+static void cv_rrect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint16_t c)
+{
+    int32_t i, j, m = (w < h ? w : h) / 2;
+    if (r > m)
+        r = m;
+    if (r < 1) {
+        cv_rect(x, y, w, h, c);
+        return;
+    }
+    cv_rect(x + r, y, w - 2 * r, h, c);
+    cv_rect(x, y + r, r, h - 2 * r, c);
+    cv_rect(x + w - r, y + r, r, h - 2 * r, c);
+    for (j = 0; j < r; j++)
+        for (i = 0; i < r; i++) {
+            int32_t dx = (r - i) * 16 - 8, dy = (r - j) * 16 - 8;
+            int32_t a = r * 16 + 8 - (int32_t)gfx_isqrt((uint32_t)(dx * dx + dy * dy));
+            a = a < 0 ? 0 : a > 16 ? 16 : a;
+            cv_mix(x + i, y + j, c, (uint32_t)a), cv_mix(x + w - 1 - i, y + j, c, (uint32_t)a);
+            cv_mix(x + i, y + h - 1 - j, c, (uint32_t)a), cv_mix(x + w - 1 - i, y + h - 1 - j, c, (uint32_t)a);
+        }
+}
+#define cv_tile(x, y, w, h, c) cv_rrect(x, y, w, h, skin->r, c)
+/* a frame t thick round a rounded area of colour in */
+static void cv_frame(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t t, uint16_t c, uint16_t in)
+{
+    cv_rrect(x, y, w, h, r, c);
+    cv_rrect(x + t, y + t, w - 2 * t, h - 2 * t, r - t, in);
+}
+
 static void cv_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
     int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
@@ -254,23 +345,77 @@ static void cv_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
  * s and y diaeresis, which have none); anything missing (and C1 controls) draws as '?' */
 static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
 {
-    if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0u && ch <= 0xFEu && ch != 0xF7u))
+    if (ch == 0xDCu || ch == 0xFCu)                    /* (HUGELTON: no umlaut in this font's range) */
+        ch = 'U';
+    if ((ch >= 'a' && ch <= 'z' && !(skin->lower && f->last >= 'z')) || (ch >= 0xE0u && ch <= 0xFEu && ch != 0xF7u))
         ch -= 32u;
     if (ch < f->first || ch > f->last || (ch >= 127u && ch < 160u))
         ch = '?';
     return ch - f->first;
 }
 
+/* sentence case (skin->lower 2): "LOFI FLUTE" as "Lofi Flute", "THEN REC ON THE 1" as "Then rec on the 1"; short names
+ * with a figure (FM6, C3), known initials and what is already mixed or a unit (dB, ms) stay */
+#define CASE_MAX 64u
+static const char *cased(const felucca_font_t *f, const char *s, char *d)
+{
+    static const char *const KEEP[] = {"BPM", "LFO", "FX", "MIDI", "USB", "CPU", "FM", "PWM", "EP", "OK", "CC"};
+    uint32_t n = 0, i, j, k, words = 0, up = 0, lo = 0, w = 0;
+    if (skin->lower != 2u || f->last < 'z')
+        return s;
+    for (; s[n] && n < CASE_MAX - 1u; n++) {
+        up += s[n] >= 'A' && s[n] <= 'Z';
+        lo += s[n] >= 'a' && s[n] <= 'z';
+        words += s[n] != ' ' && (!n || s[n - 1u] == ' ');
+        d[n] = s[n];
+    }
+    d[n] = 0;
+    if ((up && lo && n < 4u) || (!up && (n == 1u || (n == 2u && (d[1] == 's' || d[1] == 't')))))
+        return d;                                       /* dB; s, ms, ct, st */
+#define AL(c) (((c) >= 'A' && (c) <= 'Z') || ((c) >= 'a' && (c) <= 'z') || ((c) >= '0' && (c) <= '9'))
+    for (i = 0; i < n; i = j + 1u) {
+        uint32_t dig = 0, keep = 0;
+        for (j = i; j < n && AL(d[j]); j++)
+            dig += d[j] <= '9';
+        if (j == i)
+            continue;
+        for (k = 0; k < sizeof KEEP / sizeof KEEP[0]; k++) {
+            uint32_t q = 0;
+            while (KEEP[k][q] && q < j - i && (d[i + q] & 0xDF) == KEEP[k][q])
+                q++;
+            keep |= !KEEP[k][q] && q == j - i;
+        }
+        for (k = i; k < j; k++) {
+            int cap = keep || (dig && j - i <= 3u) || (k == i && (words <= 2u || !w));
+            if (dig && k == i && (d[k] | 0x20) == 'x')
+                cap = 0;                                /* x2: times two */
+            if (d[k] > '9')
+                d[k] = (char)(cap ? d[k] & 0xDF : d[k] | 0x20);
+        }
+        w++;
+    }
+#undef AL
+    return d;
+}
+
 /* text, alpha-blended onto the background with colour c; returns the end x */
 static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
-    uint16_t ramp[16];
-    uint32_t a;
-    for (a = 0; a < 16u; a++)
-        ramp[a] = rgb565_over(c, a, 15u);              /* (on black: c * a / 15, as before) */
-    for (; *s; s++) {
+    char cs[CASE_MAX];
+    for (s = cased(f, s, cs); *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;
+        if (f->box) {
+            const uint8_t *q = f->box[gi];
+            uint32_t i = 0, m = (1u << f->bits) - 1u;
+            gd = f->data + f->off[gi];
+            for (gy = 0; gy < q[3]; gy++)
+                for (gx = 0; gx < q[2]; gx++, i += f->bits)
+                    cv_mix(x - f->pad + q[0] + (int32_t)gx, y + q[1] + (int32_t)gy, c,
+                           ((gd[i >> 3] >> (8u - f->bits - (i & 7u))) & m) * 16u / m);
+            x += f->adv[gi];
+            continue;
+        }
         w = f->bw[gi];
         gd = f->data + f->off[gi];
         if (f->bits == 1u) {                           /* on / off pixels: full colour where a bit is set */
@@ -279,7 +424,7 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
                 for (gx = 0; gx < w; gx++) {
                     uint32_t i = (gy >> f->sh) * sw + (gx >> f->sh);
                     if ((gd[i >> 3] >> (7u - (i & 7u))) & 1u)
-                        cv_pset(x - f->pad + (int32_t)gx, y + (int32_t)gy, ramp[15]);
+                        cv_pset(x - f->pad + (int32_t)gx, y + (int32_t)gy, c);
                 }
             x += f->adv[gi];
             continue;
@@ -290,7 +435,7 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
                 uint32_t sx = gx >> f->sh, v = gd[(gy >> f->sh) * bpr + sx / 2u];
                 v = (sx & 1u) ? (v & 15u) : (v >> 4);
                 if (v)
-                    cv_pset(x - f->pad + (int32_t)gx, y + (int32_t)gy, ramp[v]);
+                    cv_mix(x - f->pad + (int32_t)gx, y + (int32_t)gy, c, v + (v >> 3));
             }
         x += f->adv[gi];
     }
@@ -300,7 +445,8 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
 static int32_t text_w(const felucca_font_t *f, const char *s)
 {
     int32_t w = 0;
-    for (; *s; s++)
+    char cs[CASE_MAX];
+    for (s = cased(f, s, cs); *s; s++)
         w += f->adv[glyph(f, (uint8_t)*s)];
     return w;
 }

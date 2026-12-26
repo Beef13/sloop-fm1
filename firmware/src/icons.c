@@ -136,19 +136,16 @@ UI_SMALL static uint32_t engine_icon(const char *name)
 /* 2-bit icon, ink levels 1..3 = a third .. all of colour c (blended onto black, like cv_text) */
 UI_SMALL static void cv_icon(int32_t x, int32_t y, uint32_t id, uint16_t c)
 {
-    uint16_t ramp[4];
-    uint32_t a, i, j;
+    uint32_t i, j;
     const uint8_t *p;
     if (id >= FELUCCA_ICONS_N)
         return;
-    for (a = 0; a < 4u; a++)
-        ramp[a] = rgb565_over(c, a, 3u);               /* (2.7: onto the background; on black as before) */
     p = ICON_DATA[id];
     for (j = 0; j < ICON_CELL; j++)
         for (i = 0; i < ICON_CELL; i++) {
             uint32_t k = j * ICON_CELL + i, v = (p[k >> 2] >> (6u - 2u * (k & 3u))) & 3u;
             if (v)
-                cv_pset(x + (int32_t)i, y + (int32_t)j, ramp[v]);
+                cv_mix(x + (int32_t)i, y + (int32_t)j, c, v * 16u / 3u + (v == 3u ? 0u : 0u));
         }
 }
 #else
