@@ -1126,7 +1126,7 @@ UI_SMALL static void ui_timers(void)
 static void vis_draw(void);                     /* ui_vis.c */
 static int vis_shown(void);
 static uint8_t vis_on, vis_shown_last, vis_name_t;   /* the visualiser (ui_vis.c): on, drawn last frame, its name's time */
-UI_SMALL static void ui_draw(void)
+UI_SMALL static void ui_draw_page(void)
 {
     ui.frame++;
     pads_tick();
@@ -1228,4 +1228,10 @@ UI_SMALL static void ui_draw(void)
     felucca_dbg.stage = 6;
     draw_foot();
     ui.force = 0;
+}
+static void ui_draw(void)
+{
+    ui_draw_page();
+    if (!vis_shown_last)                                /* (the visualiser has the screen to itself) */
+        scene_tick(fm1_ms);
 }

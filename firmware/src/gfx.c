@@ -62,6 +62,9 @@ static const palette_t PALETTES[] = {
     {"ICE", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
     {"PLUM", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
     {"DUSK", {RGB(40, 40, 40), RGB(108, 108, 108), RGB(156, 156, 156), RGB(196, 196, 196), RGB(240, 240, 240)}},
+    {"CHRISTMAS", {RGB(36, 62, 52), RGB(104, 132, 118), RGB(158, 178, 164), RGB(200, 212, 198), RGB(246, 240, 226)}},
+    {"HALLOWEEN", {RGB(52, 42, 60), RGB(124, 110, 132), RGB(172, 160, 176), RGB(208, 196, 204), RGB(246, 234, 216)}},
+    {"NEW YEAR", {RGB(36, 44, 76), RGB(108, 118, 150), RGB(160, 168, 194), RGB(202, 208, 224), RGB(244, 240, 230)}},
 };
 #define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
 /* themes: the looks at the end of MENU > COLOR. Each sets the background, the greys, the tracks' colours, how round a
@@ -73,10 +76,11 @@ typedef struct {
     uint8_t r, knob, lower;                      /* lower: 0 capitals, 1 as written, 2 sentence case */
     uint8_t clean, card;                         /* clean: the pages pared down; card: its values on tiles */
     uint16_t red;
-    uint8_t aero;                                /* sky behind everything, glass tiles, glossy buttons */
+    uint8_t aero;                                /* a picture behind the pages: 1 sky, with glass tiles and glossy buttons; the holidays,
+                                                  * drawn faintly: 2 a snowflake, 3 a moon, 4 stars */
     uint16_t acc;                                /* the one accent of a monochrome look (0: none) */
 } skin_t;
-#define NSKIN 12u
+#define NSKIN 15u
 static const skin_t SKINS[NSKIN] = {
     /* the quiet looks: sentence case, larger type, no repeated values, muted colours */
     {RGB(248, 244, 236), RGB(32, 28, 24), {RGB(236, 230, 220), RGB(206, 198, 184), RGB(110, 102, 90), RGB(64, 58, 50)},
@@ -104,6 +108,13 @@ static const skin_t SKINS[NSKIN] = {
      {RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208), RGB(208, 208, 208)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80), 0, RGB(176, 152, 208)},
     {RGB(0, 0, 0), RGB(255, 255, 255), {RGB(28, 28, 28), RGB(76, 76, 76), RGB(156, 156, 156), RGB(220, 220, 220)},
      {RGB(164, 184, 204), RGB(170, 192, 168), RGB(208, 190, 156), RGB(204, 168, 156)}, 5, KN_DOT, 2, 1, 0, RGB(204, 88, 80)},
+    /* CHRISTMAS: fir green, cranberry, gold; HALLOWEEN: aubergine, pumpkin, moss; NEW YEAR: midnight blue, champagne */
+    {RGB(14, 34, 28), RGB(255, 250, 238), {RGB(26, 50, 42), RGB(64, 92, 80), RGB(158, 178, 164), RGB(216, 224, 210)},
+     {RGB(214, 122, 116), RGB(212, 178, 108), RGB(146, 190, 150), RGB(220, 210, 190)}, 5, KN_DOT, 2, 1, 0, RGB(222, 70, 62), 2},
+    {RGB(22, 16, 28), RGB(255, 244, 226), {RGB(40, 32, 48), RGB(84, 72, 94), RGB(172, 160, 176), RGB(222, 210, 214)},
+     {RGB(178, 152, 206), RGB(226, 142, 68), RGB(158, 176, 116), RGB(216, 192, 150)}, 5, KN_DOT, 2, 1, 0, RGB(214, 66, 72), 3},
+    {RGB(12, 16, 36), RGB(255, 252, 244), {RGB(26, 32, 58), RGB(68, 78, 112), RGB(160, 168, 194), RGB(216, 220, 232)},
+     {RGB(150, 178, 220), RGB(220, 194, 138), RGB(196, 170, 200), RGB(206, 212, 224)}, 5, KN_DOT, 2, 1, 0, RGB(214, 82, 82), 4},
 };
 static const skin_t *skin = &SKINS[0];           /* (another palette: the first look's shapes) */
 #define LOOK_ACC(c) (skin->acc ? skin->acc : (c))     /* the accent, or colour c in a look without one */
@@ -255,11 +266,56 @@ static uint32_t cv_sx, cv_sy;                    /* where the canvas goes on the
 static uint8_t cv_placed, cv_sky;                /* cv_sky: this canvas has the sky behind it. One begun without cv_at
                                                   * (the start, rescue, update and crash screens) keeps a plain one */
 static void cv_at(uint32_t x, uint32_t y) { cv_sx = x, cv_sy = y, cv_placed = skin->aero; }
+/* the holidays' pictures: how much of the look's colour shows at x, y, 0..256 */
+UI_SMALL static int32_t scene_snow(int32_t x, int32_t y)              /* one large snowflake, cut off by the right edge */
+{
+    int32_t u, v, d, k, t, r;
+    x = x > 196 ? x - 196 : 196 - x, y = y > 138 ? y - 138 : 138 - y;
+    if (x * x + y * y > 104 * 104)
+        return 0;
+    x *= 16, y *= 16;
+    d = (y * 128 - x * 222) >> 8;                            /* fold the six arms onto the one at 30 degrees */
+    if (d > 0)
+        x += 2 * d * 222 >> 8, y -= d;
+    u = (x * 222 + y * 128) >> 8, v = (y * 222 - x * 128) >> 8;
+    v = v < 0 ? -v : v;
+    r = v;
+    for (k = 0; k < 3; k++) {                                /* the arm's three pairs of twigs */
+        t = u - (28 + k * 24) * 16;
+        d = (t * 222 - v * 128) >> 8, d = d < 0 ? -d : d;
+        t = (t * 128 + v * 222) >> 8;
+        if (t >= 0 && t < (k == 1 ? 30 : 20) * 16 && d < r)
+            r = d;
+    }
+    return r < 14 ? 60 : r < 30 ? (30 - r) * 60 / 16 : 0;
+}
+UI_SMALL static int32_t scene_moon(int32_t x, int32_t y)              /* a low moon behind two bands of cloud */
+{
+    int32_t dx = x - 172, dy = y - 118, q = dx * dx + dy * dy, w, c;
+    if (q >= 104 * 104)
+        return 0;
+    w = q < 70 * 70 ? 44 : q < 72 * 72 ? 34 : (104 * 104 - q) / 256;
+    c = y - 128 - (x - 150) * (x - 150) / 900, c = c < 0 ? -c : c;
+    if (c < 9)
+        w = w * (c + 3) / 12;
+    c = y - 156 + (x - 190) * (x - 190) / 700, c = c < 0 ? -c : c;
+    if (c < 6)
+        w = w * (c + 3) / 9;
+    return w;
+}
+static uint16_t scene(int32_t x, int32_t y)
+{
+    int32_t w = skin->aero == 2u ? scene_snow(x, y) : skin->aero == 3u ? scene_moon(x, y) :
+                (uint32_t)(x * 97 + y * 2741) % 1531u ? 0 : 40 + (x & 63);        /* a few stars */
+    return w ? rgb565_over(skin->aero == 2u ? pal[2] : skin->trk[1], (uint32_t)w, 256u) : pal_bg;
+}
 static uint16_t sky(int32_t x, int32_t y)
 {
     static const uint8_t ST[3][3] = {{128, 178, 206}, {204, 226, 236}, {158, 200, 206}};
     static const uint8_t DI[4] = {0, 4, 6, 2};
     int32_t k = y >= 130, a = k ? y - 130 : y, n = k ? 110 : 130, i, v, w[2], out = 0, d = DI[(y & 1) * 2 + (x & 1)];
+    if (skin->aero > 1u)
+        return scene(x, y);
     w[0] = y - 34 - (x - 270) * (x - 270) / 620;          /* below each sweep's edge */
     w[1] = y - 226 + (x + 30) * (x + 30) / 760;
     for (i = 0; i < 2; i++)
@@ -288,7 +344,43 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
         cv_px[i] = swap16(cv_sky && bg == pal_bg ? sky((int32_t)(cv_sx + i % w), (int32_t)(cv_sy + i / w)) : bg);
 }
 
-static void cv_blit(uint32_t x, uint32_t y) { lcd_blit(x, y, cv_w, cv_h, cv_px); }
+/* the holidays' moving parts: a few specks of 2 to 11 pixels, about fifteen times a second. A full screen takes 77 ms to
+ * send, so nothing is redrawn for them: sc_mask has a bit for every pixel of the screen that shows the bare background
+ * (kept as the pages draw), only those are written, and what a speck leaves is worked out again. So they pass behind the
+ * text and the tiles. A part of a page drawn again takes the specks along (sc_keep): they do not blink with the steps */
+static uint32_t sc_mask[240u * 240u / 32u];
+static uint8_t sc_drew;                          /* the page drew in this frame */
+UI_SMALL static void sc_note(uint32_t x, uint32_t y, uint32_t r0)     /* the canvas from row r0 on goes to the screen: what is bare in it */
+{
+    uint32_t i, j, n, c, top;
+    if (skin->aero < 2u)
+        return;
+    sc_drew = 1;
+    c = skin->aero == 2u ? pal[2] : skin->trk[1];
+    top = rgb565_over(c, 100u, 256u);            /* (the picture is fainter than this in every channel) */
+    for (j = r0; j < cv_h; j++)
+        for (i = 0; i < cv_w; i++) {
+            uint32_t p = swap16(cv_px[j * cv_w + i]), bare = 0;
+            if (cv_sky)
+                bare = p == pal_bg || ((p >> 11) <= (top >> 11) && ((p >> 5) & 63u) <= ((top >> 5) & 63u) && (p & 31u) <= (top & 31u) &&
+                                       p == sky((int32_t)(x + i), (int32_t)(y + j)));
+            n = (y + j) * 240u + x + i;
+            sc_mask[n >> 5] = (sc_mask[n >> 5] & ~(1u << (n & 31u))) | bare << (n & 31u);
+        }
+}
+UI_SMALL static void sc_keep(uint32_t x, uint32_t y, uint32_t r0);
+UI_SMALL static void sc_cover(uint32_t y)                 /* a line drawn straight to the screen, on row y */
+{
+    uint32_t n;
+    for (n = y * 240u; n < y * 240u + 240u; n++)
+        sc_mask[n >> 5] &= ~(1u << (n & 31u));
+}
+static void cv_blit(uint32_t x, uint32_t y)
+{
+    sc_note(x, y, 0);
+    sc_keep(x, y, 0);
+    lcd_blit(x, y, cv_w, cv_h, cv_px);
+}
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c);
 /* the background over a part of the screen (between canvases: it uses the canvas) */
 static void bg_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
@@ -309,8 +401,11 @@ static void bg_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 /* canvas rows r0 .. cv_h-1 only, to screen row y + r0 */
 static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
 {
-    if (r0 < cv_h)
-        lcd_blit(x, y + r0, cv_w, cv_h - r0, cv_px + r0 * cv_w);
+    if (r0 >= cv_h)
+        return;
+    sc_note(x, y, r0);
+    sc_keep(x, y, r0);
+    lcd_blit(x, y + r0, cv_w, cv_h - r0, cv_px + r0 * cv_w);
 }
 
 static inline void cv_pset(int32_t x, int32_t y, uint16_t c)
@@ -346,6 +441,178 @@ static uint32_t rgb565_mix(uint32_t b, uint32_t c, uint32_t a)
            ((((b >> 5) & 63u) * (16u - a) + ((c >> 5) & 63u) * a) >> 4) << 5 |
            (((b & 31u) * (16u - a) + (c & 31u) * a) >> 4);
 }
+enum { SP_NONE, SP_DOT, SP_STAR, SP_BAT };          /* 2 x 2; 3 x 3; 11 x 5, two pictures */
+typedef struct {
+    int32_t x, y, vx, vy;                        /* a sixteenth of a pixel; a tick */
+    int32_t ox, oy;                              /* where it is on the screen */
+    uint32_t c, kind, lv, okind, olv, t;         /* lv: 0 .. 16 */
+} speck_t;
+#define NSPECK 18u
+static speck_t sc_p[NSPECK];
+static uint32_t sc_rnd = 0x2F6E2B1u, sc_ms;
+static uint32_t sc_t;
+static const skin_t *sc_skin;
+static void cv_mix(int32_t x, int32_t y, uint32_t c, uint32_t a);
+UI_SMALL static uint32_t sc_rand(uint32_t n)
+{
+    sc_rnd ^= sc_rnd << 13, sc_rnd ^= sc_rnd >> 17, sc_rnd ^= sc_rnd << 5;
+    return (sc_rnd >> 8) % n;
+}
+static __attribute__((noinline)) UI_SMALL uint32_t sc_hit(uint32_t kind, uint32_t x, uint32_t y)   /* x, y from its corner */
+{
+    static const uint16_t SHAPE[5][5] = {{0}, {3, 3}, {2, 7, 2}, {0x401, 0x757, 0x3FE, 0x0F8, 0x020}, {0x050, 0x1FC, 0x3FE, 0x673, 0x421}};
+    return x < 11u && y < 5u ? SHAPE[kind][y] >> x & 1u : 0u;
+}
+/* the specks that are on the screen, into the canvas that is about to cover them */
+UI_SMALL static void sc_keep(uint32_t cx, uint32_t cy, uint32_t r0)
+{
+    const speck_t *p;
+    uint32_t i, x, y, n;
+    if (skin->aero < 2u || skin != sc_skin)
+        return;
+    for (p = sc_p; p < sc_p + NSPECK; p++)
+        for (i = 0; i < 55u; i++) {
+            x = (uint32_t)p->ox + i % 11u - cx, y = (uint32_t)p->oy + i / 11u - cy;
+            n = (y + cy) * 240u + x + cx;
+            if (sc_hit(p->okind, i % 11u, i / 11u) && x < cv_w && y < cv_h && y >= r0 && (sc_mask[n >> 5] >> (n & 31u) & 1u))
+                cv_mix((int32_t)x, (int32_t)(y - cv_oy), p->c, p->olv);
+        }
+}
+/* one speck from where it was to where it is: runs of bare pixels, row by row */
+static __attribute__((noinline)) UI_SMALL void sc_show(speck_t *p)
+{
+    static uint16_t run[32];                     /* (RAM: the display's DMA reads it) */
+    int32_t nx = p->x >> 4, ny = p->y >> 4, ox = p->okind ? p->ox : nx, oy = p->okind ? p->oy : ny, x, y;
+    uint32_t k = p->lv ? p->kind : SP_NONE, n = 0;
+    if (k == p->okind && nx == ox && ny == oy && p->lv == p->olv)
+        return;
+    for (y = ny < oy ? ny : oy; y < (ny > oy ? ny : oy) + 5; y++)
+        for (x = nx < ox ? nx : ox; x <= (nx > ox ? nx : ox) + 11; x++) {
+            uint32_t b = (uint32_t)(y * 240 + x), now = sc_hit(k, (uint32_t)(x - nx), (uint32_t)(y - ny));
+            if ((now || sc_hit(p->okind, (uint32_t)(x - ox), (uint32_t)(y - oy))) && (uint32_t)x < 240u && (uint32_t)y < 240u &&
+                (sc_mask[b >> 5] >> (b & 31u) & 1u)) {
+                if (!n)
+                    lcd_sync();                  /* (the last run may still be on its way) */
+                b = sky(x, y);
+                run[n++] = swap16(now ? rgb565_mix(b, p->c, p->lv) : b);
+            } else if (n) {
+                lcd_blit((uint32_t)x - n, (uint32_t)y, n, 1, run);
+                n = 0;
+            }
+        }
+    p->ox = nx, p->oy = ny, p->okind = k, p->olv = p->lv;
+}
+static __attribute__((noinline)) UI_SMALL void sc_at(speck_t *p, uint32_t x, uint32_t y) 
+{
+    p->x = (int32_t)(x * 16u), p->y = (int32_t)(y * 16u);
+    p->okind = SP_NONE;                          /* (it went dark, or off the screen, before it starts again) */
+}
+static __attribute__((noinline)) UI_SMALL void sc_go(speck_t *p) 
+{
+    p->x += p->vx, p->y += p->vy;
+}
+static __attribute__((noinline)) UI_SMALL void sc_snow(speck_t *p, uint32_t i, int first)
+{
+    if (first || p->y >= 240 * 16) {
+        p->kind = i % 3u ? SP_DOT : SP_STAR, p->c = pal_hi;
+        p->lv = i % 3u ? 5u + sc_rand(3) : 8u;
+        sc_at(p, sc_rand(236), first ? sc_rand(236) : 0u);
+        p->vy = (int32_t)((i % 3u ? 7u : 12u) + sc_rand(5)), p->t = sc_rand(64);
+    }
+    p->t++;
+    p->vx = (p->t & 63u) < 32u ? 3 : -3;         /* it sways */
+    sc_go(p);
+}
+static __attribute__((noinline)) UI_SMALL void sc_night(speck_t *p, uint32_t i, int first)     /* three bats over the moon, embers going up */
+{
+    if (i < 3u) {
+        if (first || p->x > 250 * 16) {
+            sc_at(p, 0u - (20u + i * 60u + sc_rand(160)), 56u + i * 34u + sc_rand(24));
+            p->vx = (int32_t)(18u + sc_rand(8)), p->c = RGB(6, 4, 10), p->lv = 15;
+        }
+        p->t++;
+        p->kind = SP_BAT + (p->t >> 2 & 1u);
+        p->vy = (p->t & 31u) < 16u ? 5 : -5;
+        sc_go(p);
+        return;
+    }
+    if (i >= 11u)
+        return;
+    if (first || !p->t) {
+        p->kind = SP_DOT, p->c = skin->trk[1], p->t = first ? 1u + sc_rand(120) : 120u;
+        sc_at(p, sc_rand(236), 110u + sc_rand(124));
+        p->vx = (int32_t)sc_rand(7) - 3, p->vy = -4 - (int32_t)sc_rand(6);
+    }
+    p->t--;
+    p->lv = p->t > 90u ? (120u - p->t) / 4u : p->t > 32u ? 7u : p->t / 4u;
+    sc_go(p);
+}
+static __attribute__((noinline)) UI_SMALL void sc_fire(void)                        /* a rocket, then its sparks; a moment's dark; the next */
+{
+    static const int8_t DX[16] = {32, 30, 23, 12, 0, -12, -23, -30, -32, -30, -23, -12, 0, 12, 23, 30};
+    uint32_t i;
+    speck_t *p = &sc_p[0];
+    if (!sc_t) {
+        p->kind = SP_DOT, p->c = pal_hi, p->lv = 8;
+        sc_at(p, 30u + sc_rand(180), 238);
+        p->vx = (int32_t)sc_rand(9) - 4, p->vy = -100 - (int32_t)sc_rand(30);
+    }
+    sc_t++;
+    if (sc_t < 24u) {
+        sc_go(p), p->vy += 3;
+        return;
+    }
+    if (sc_t == 24u) {
+        uint16_t c = skin->trk[sc_rand(3)];
+        int32_t x = p->x, y = p->y;
+        p->lv = 0;
+        for (i = 0; i < 16u; i++) {
+            p = &sc_p[i + 1u];
+            p->kind = SP_DOT, p->c = i & 1u ? c : pal_hi, p->x = x, p->y = y;
+            p->vx = DX[i] * (i & 1u ? 3 : 2) / 2, p->vy = DX[(i + 12u) & 15u] * (i & 1u ? 3 : 2) / 2;
+        }
+    }
+    for (i = 1; i < 17u; i++) {
+        p = &sc_p[i];
+        p->lv = sc_t < 32u ? 12u : sc_t < 56u ? (56u - sc_t) / 2u : 0u;
+        sc_go(p);
+        if (sc_t & 1u)
+            p->vx = p->vx * 15 / 16, p->vy = p->vy * 15 / 16 + 1;
+    }
+    if (sc_t > 90u + sc_rand(40))
+        sc_t = 0;
+}
+static __attribute__((noinline)) UI_SMALL void scene_tick(uint32_t now)                   /* once a frame, after the page */
+{
+    uint32_t i;
+    int first = skin != sc_skin;
+    if (skin->aero < 2u) {
+        sc_skin = skin;
+        return;
+    }
+    if (sc_drew && !first && now - sc_ms < 128u) {   /* the page's frame */
+        sc_drew = 0;
+        return;
+    }
+    if (!first && now - sc_ms < 64u)
+        return;
+    sc_ms = now, sc_drew = 0;
+    if (first) {
+        for (i = 0; i < NSPECK; i++)
+            sc_p[i].kind = sc_p[i].lv = sc_p[i].okind = 0;
+        sc_t = 0, sc_skin = skin;
+    }
+    if (skin->aero == 4u)
+        sc_fire();
+    for (i = 0; i < NSPECK; i++) {
+        if (skin->aero == 2u && i < 16u)
+            sc_snow(&sc_p[i], i, first);
+        else if (skin->aero == 3u)
+            sc_night(&sc_p[i], i, first);
+        sc_show(&sc_p[i]);
+    }
+}
+
 /* colour c at a / 16 over the pixel that is there */
 static void cv_mix(int32_t x, int32_t y, uint32_t c, uint32_t a)
 {
@@ -378,7 +645,7 @@ static void cv_rrect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint
     int32_t i, j, m = (w < h ? w : h) / 2;
     if (r > m)
         r = m;
-    if (skin->aero && (h >= 8 || (cv_sky && c == pal_bg))) { /* glass (the tile grey: what is behind shows), the sky or a glossy button */
+    if ((skin->aero == 1u && h >= 8) || (cv_sky && c == pal_bg)) { /* glass (the tile grey: what is behind shows), the sky or a glossy button */
         int32_t glass = c == te_g[0];
         for (j = 0; j < h; j++) {
             int32_t top = j < h / 2, g = top ? 6 - j * 6 / h : (j - h / 2) * 4 / h;
@@ -508,6 +775,8 @@ static const char *cased(const felucca_font_t *f, const char *s, char *d)
 static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
     char cs[CASE_MAX];
+    if (cv_sky && skin->aero > 1u && c == pal_bg)
+        c ^= 1u;                                 /* (dark on a tile: not the bare background, sc_note) */
     for (s = cased(f, s, cs); *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;

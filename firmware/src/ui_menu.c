@@ -131,6 +131,7 @@ UI_SMALL static void draw_menu(void)
     }
     cv_blit(0, Y_HEAD);
     lcd_fill(0, H_HEAD, 240, 1, C_LINE);
+    sc_cover(H_HEAD);
     for (pass = 0; pass < 2u; pass++) {             /* the canvas holds 124 rows: draw in two bands */
         cv_at(0, H_HEAD + 1 + pass * 124u);
         cv_begin(240, pass ? 95u : 124u, C_BLACK);
